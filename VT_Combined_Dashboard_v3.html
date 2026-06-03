@@ -1,0 +1,861 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>VT Dashboard</title>
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=IBM+Plex+Sans:wght@300;400;500;600&display=swap" rel="stylesheet">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.js"></script>
+<style>
+:root {
+  --bg:#f4f5f7; --surface:#fff; --surface2:#f8f9fb; --surface3:#eef0f4;
+  --border:#e3e6ed; --border2:#cdd2dc;
+  --text:#0f1623; --text2:#2d3748; --muted:#64748b; --faint:#94a3b8;
+  --accent:#1d4ed8; --accent-bg:#eff6ff; --accent-bd:#bfdbfe;
+  --accent-url:#0057ff; --accent-url-bg:#eff4ff; --accent-url-bd:#bfcfff;
+  --red:#b91c1c;   --red-bg:#fff1f1;   --red-bd:#fecaca;
+  --amber:#92400e; --amber-bg:#fffbeb; --amber-bd:#fde68a;
+  --green:#065f46; --green-bg:#ecfdf5; --green-bd:#a7f3d0;
+  --blue:#1e40af;  --blue-bg:#eff6ff;  --blue-bd:#bfdbfe;
+  --mono:'IBM Plex Mono',monospace;
+  --sans:'IBM Plex Sans',system-ui,sans-serif;
+  --radius:8px;
+  --shadow:0 1px 3px rgba(0,0,0,.07),0 1px 2px rgba(0,0,0,.04);
+  --shadow-md:0 4px 12px rgba(0,0,0,.09),0 2px 4px rgba(0,0,0,.04);
+}
+*,*::before,*::after{box-sizing:border-box;margin:0;padding:0}
+html,body{height:100%}
+body{background:var(--bg);color:var(--text);font-family:var(--sans);font-size:14px;line-height:1.5}
+.app{display:grid;grid-template-rows:56px 1fr;height:100vh;overflow:hidden}
+
+/* ── Header ─────────────────────────────────────────────────────────────── */
+header{
+  background:var(--surface);border-bottom:1px solid var(--border);
+  display:flex;align-items:center;justify-content:space-between;
+  padding:0 24px;gap:12px;position:sticky;top:0;z-index:200;
+}
+.brand{display:flex;align-items:center;gap:10px;flex-shrink:0}
+.brand-icon{
+  width:30px;height:30px;border-radius:7px;background:#1d4ed8;
+  display:flex;align-items:center;justify-content:center;
+  font-family:var(--mono);font-size:10px;font-weight:600;color:#fff;
+  letter-spacing:.02em;line-height:1;
+}
+.brand-name{font-size:14px;font-weight:600}
+.brand-sub{font-size:11px;color:var(--muted)}
+
+/* Mode switcher */
+.mode-switch{display:flex;gap:1px;background:var(--border);border-radius:6px;padding:2px;flex-shrink:0}
+.mode-btn{
+  padding:5px 14px;font-size:12px;font-weight:500;border:none;
+  background:transparent;color:var(--muted);cursor:pointer;border-radius:5px;
+  font-family:var(--sans);transition:all .12s;white-space:nowrap;
+}
+.mode-btn:hover{color:var(--text2)}
+.mode-btn.active{background:var(--surface);color:var(--text);box-shadow:var(--shadow)}
+
+.hdr-right{display:flex;align-items:center;gap:8px;flex:1;justify-content:flex-end}
+.hdr-url{
+  height:32px;padding:0 10px;font-size:11px;font-family:var(--mono);
+  border:1px solid var(--border2);border-radius:6px;background:var(--surface);
+  color:var(--text);outline:none;width:320px;transition:border-color .15s;
+}
+.hdr-url:focus{border-color:var(--accent);box-shadow:0 0 0 3px rgba(29,78,216,.08)}
+.mode-url .hdr-url:focus{border-color:var(--accent-url);box-shadow:0 0 0 3px rgba(0,87,255,.08)}
+.hdr-url::placeholder{color:var(--faint)}
+.btn{
+  height:32px;padding:0 14px;font-size:12px;font-weight:500;border-radius:6px;
+  cursor:pointer;display:inline-flex;align-items:center;gap:6px;
+  transition:all .15s;font-family:var(--sans);
+  border:1px solid var(--border2);background:var(--surface);color:var(--text2);
+}
+.btn:hover{background:var(--surface3)}
+.btn.primary{background:var(--accent);border-color:var(--accent);color:#fff}
+.btn.primary:hover{background:#1e40af}
+.mode-url .btn.primary{background:var(--accent-url);border-color:var(--accent-url)}
+.mode-url .btn.primary:hover{background:#0041cc}
+.btn:disabled{opacity:.5;cursor:not-allowed}
+.scan-badge{
+  font-size:11px;font-family:var(--mono);color:var(--muted);
+  background:var(--surface2);border:1px solid var(--border);
+  padding:3px 8px;border-radius:4px;white-space:nowrap;flex-shrink:0;
+}
+.err{font-size:12px;color:var(--red);background:var(--red-bg);border:1px solid var(--red-bd);border-radius:6px;padding:4px 10px;display:none;max-width:280px;}
+
+/* ── Panels (file vs url) ────────────────────────────────────────────────── */
+.dash-panel{display:none;height:calc(100vh - 56px);overflow:hidden}
+.dash-panel.active{display:grid;grid-template-columns:var(--sidebar-w,230px) 1fr}
+
+/* ── Sidebar ─────────────────────────────────────────────────────────────── */
+.sidebar{background:var(--surface);border-right:1px solid var(--border);display:flex;flex-direction:column;overflow:hidden}
+.sb-top{padding:14px 14px 10px;border-bottom:1px solid var(--border);overflow-y:auto;max-height:55%;flex-shrink:0}
+.sb-top::-webkit-scrollbar{width:4px}
+.sb-top::-webkit-scrollbar-thumb{background:var(--border);border-radius:2px}
+.sb-group-lbl{font-size:9px;font-weight:700;letter-spacing:.1em;text-transform:uppercase;color:var(--faint);padding:8px 2px 4px;border-top:1px solid var(--border);margin-top:6px}
+.sb-group-lbl:first-child{border-top:none;margin-top:0;padding-top:0}
+.sb-lbl{font-size:10px;font-weight:600;letter-spacing:.08em;text-transform:uppercase;color:var(--faint);margin-bottom:8px}
+.ver-list,.url-list{display:flex;flex-direction:column;gap:2px}
+.ver-btn,.url-btn{
+  display:flex;align-items:center;justify-content:space-between;
+  padding:8px 10px;border-radius:6px;cursor:pointer;
+  border:1px solid transparent;transition:all .12s;
+  background:none;width:100%;text-align:left;
+}
+.ver-btn:hover,.url-btn:hover{background:var(--surface2)}
+.ver-btn.active{background:var(--accent-bg);border-color:var(--accent-bd)}
+.url-btn.active{background:var(--accent-url-bg);border-color:var(--accent-url-bd)}
+.ver-left,.url-left{display:flex;flex-direction:column;gap:1px;min-width:0;flex:1}
+.ver-num{font-size:12px;font-weight:500;color:var(--text2);font-family:var(--mono);word-break:break-word}
+.ver-btn.active .ver-num{color:var(--accent)}
+.url-label{font-size:12px;font-weight:500;color:var(--text2);font-family:var(--mono);word-break:break-word}
+.url-btn.active .url-label{color:var(--accent-url)}
+.ver-sub,.url-sub{font-size:10px;color:var(--faint)}
+.vbadge,.ubadge{font-size:10px;font-weight:600;padding:2px 6px;border-radius:4px;font-family:var(--mono);flex-shrink:0;border:1px solid;margin-left:6px}
+.vb-r,.ub-r{background:var(--red-bg);color:var(--red);border-color:var(--red-bd)}
+.vb-a,.ub-a{background:var(--amber-bg);color:var(--amber);border-color:var(--amber-bd)}
+.vb-g,.ub-g{background:var(--green-bg);color:var(--green);border-color:var(--green-bd)}
+.vb-x,.ub-x{background:var(--surface3);color:var(--faint);border-color:var(--border)}
+.file-sect{flex:1;overflow-y:auto;padding:10px}
+.file-sect::-webkit-scrollbar{width:4px}
+.file-sect::-webkit-scrollbar-thumb{background:var(--border);border-radius:2px}
+.fl-lbl{font-size:10px;font-weight:600;letter-spacing:.08em;text-transform:uppercase;color:var(--faint);padding:2px 2px 8px}
+.fi{display:flex;align-items:flex-start;gap:8px;padding:6px 8px;border-radius:6px;border:1px solid transparent;cursor:pointer;transition:all .12s;margin-bottom:2px}
+.fi:hover{background:var(--surface2)}
+.fi.on{background:var(--surface2);border-color:var(--border)}
+.fi input[type=checkbox]{accent-color:var(--accent);width:13px;height:13px;flex-shrink:0;cursor:pointer;margin-top:3px}
+.sw{width:20px;height:3px;border-radius:2px;flex-shrink:0;margin-top:9px}
+.fn{flex:1;font-size:11px;word-break:break-all;color:var(--text2);line-height:1.4;font-family:var(--mono)}
+.fd{font-size:10px;font-weight:600;padding:1px 5px;border-radius:3px;font-family:var(--mono);flex-shrink:0;border:1px solid;margin-top:2px}
+.fd-r{background:var(--red-bg);color:var(--red);border-color:var(--red-bd)}
+.fd-a{background:var(--amber-bg);color:var(--amber);border-color:var(--amber-bd)}
+.fd-g{background:var(--green-bg);color:var(--green);border-color:var(--green-bd)}
+.fd-b{background:var(--blue-bg);color:var(--blue);border-color:var(--blue-bd)}
+.fd-x{background:var(--surface3);color:var(--faint);border-color:var(--border)}
+.qb{padding:8px 10px 10px;border-top:1px solid var(--border);display:flex;gap:5px;flex-shrink:0}
+.qb .btn{flex:1;justify-content:center;font-size:11px;height:28px;padding:0 6px}
+
+/* ── Content ─────────────────────────────────────────────────────────────── */
+.content{overflow-y:auto;padding:20px;display:flex;flex-direction:column;gap:16px}
+.metrics{display:grid;grid-template-columns:repeat(4,1fr);gap:12px}
+.metric{background:var(--surface);border:1px solid var(--border);border-radius:var(--radius);padding:14px 16px;box-shadow:var(--shadow)}
+.ml{font-size:11px;font-weight:500;color:var(--muted);margin-bottom:6px;text-transform:uppercase;letter-spacing:.05em}
+.mv{font-size:28px;font-weight:600;letter-spacing:-.02em;font-family:var(--mono);color:var(--text)}
+.mv.r{color:var(--red)}.mv.a{color:#d97706}.mv.b{color:var(--blue)}
+.ms{font-size:11px;color:var(--muted);margin-top:2px}
+.card{background:var(--surface);border:1px solid var(--border);border-radius:var(--radius);box-shadow:var(--shadow)}
+.ch{padding:12px 16px;border-bottom:1px solid var(--border);display:flex;align-items:center;justify-content:space-between}
+.ct{font-size:13px;font-weight:600;color:var(--text)}
+.cs{font-size:11px;color:var(--muted);margin-top:1px}
+.cb{padding:16px}
+
+/* ── Tabs ────────────────────────────────────────────────────────────────── */
+.tabs{display:flex;gap:1px;background:var(--border);border-radius:6px;padding:2px}
+.tab{padding:5px 14px;font-size:12px;font-weight:500;border:none;background:transparent;color:var(--muted);cursor:pointer;border-radius:5px;font-family:var(--sans);transition:all .12s}
+.tab:hover{color:var(--text2)}
+.tab.active{background:var(--surface);color:var(--text);box-shadow:var(--shadow)}
+.tp{display:none}.tp.active{display:block}
+
+/* ── Chart ───────────────────────────────────────────────────────────────── */
+.cleg{display:flex;flex-wrap:wrap;gap:10px;margin-bottom:12px}
+.li{display:flex;align-items:center;gap:6px;font-size:12px;color:var(--text2)}
+.lsw{width:20px;height:3px;border-radius:2px;flex-shrink:0}
+.cw{position:relative;height:280px}
+.empty{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:8px;padding:56px 20px;color:var(--muted);font-size:13px;text-align:center}
+
+/* ── Engine heatmap ──────────────────────────────────────────────────────── */
+.eft{display:flex;flex-wrap:wrap;gap:4px;margin-bottom:10px}
+.edt{display:flex;align-items:center;gap:8px;margin-bottom:14px}
+.edt-lbl{font-size:11px;font-weight:500;color:var(--muted);white-space:nowrap}
+.edt-sel{height:30px;padding:0 28px 0 10px;font-size:12px;font-family:var(--mono);border:1px solid var(--border2);border-radius:6px;background:var(--surface);color:var(--text);outline:none;cursor:pointer;appearance:none;-webkit-appearance:none;background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 24 24' fill='none' stroke='%2394a3b8' stroke-width='2'%3E%3Cpolyline points='6 9 12 15 18 9'/%3E%3C/svg%3E");background-repeat:no-repeat;background-position:right 8px center}
+.eftb{font-size:11px;padding:4px 10px;border-radius:5px;border:1px solid var(--border2);background:var(--surface);color:var(--text2);cursor:pointer;white-space:normal;word-break:break-all;text-align:left;transition:all .12s;font-family:var(--mono);max-width:300px}
+.eftb:hover{background:var(--surface2)}
+.eftb.active{background:var(--accent);border-color:var(--accent);color:#fff}
+.mode-url .eftb.active{background:var(--accent-url);border-color:var(--accent-url)}
+.hm{display:grid;grid-template-columns:repeat(auto-fill,minmax(160px,1fr));gap:4px}
+.hc{padding:7px 9px;border-radius:5px;border:1px solid var(--border);background:var(--surface2);cursor:default}
+.hc.hit{background:var(--red-bg);border-color:var(--red-bd)}
+.hc.na{opacity:.45}
+.he{font-size:10px;font-family:var(--mono);color:var(--muted);margin-bottom:2px}
+.hr{font-size:11px;font-weight:500;color:var(--faint);white-space:normal;word-break:break-word;line-height:1.4}
+.hc.hit .hr{color:var(--red)}
+
+/* ── Filters ─────────────────────────────────────────────────────────────── */
+.filter-panel{background:var(--surface2);border:1px solid var(--border);border-radius:6px;padding:12px;margin-bottom:14px}
+.filter-head{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:10px}
+.filter-title{font-size:12px;font-weight:600;color:var(--text)}
+.filter-sub{font-size:11px;color:var(--muted)}
+.filter-actions{display:flex;flex-wrap:wrap;gap:6px}
+.filter-actions .btn{height:28px;font-size:11px;padding:0 9px}
+.filter-search{height:30px;width:200px;padding:0 10px;font-size:12px;border:1px solid var(--border2);border-radius:6px;background:var(--surface);color:var(--text);outline:none}
+.filter-search:focus,.date-inp:focus{border-color:var(--accent);box-shadow:0 0 0 3px rgba(29,78,216,.08)}
+.picker{display:grid;grid-template-columns:repeat(auto-fill,minmax(170px,1fr));gap:4px;max-height:156px;overflow:auto;padding:2px}
+.pick{display:flex;align-items:flex-start;gap:7px;padding:6px 7px;border:1px solid transparent;border-radius:5px;font-size:11px;color:var(--text2);line-height:1.35;cursor:pointer;word-break:break-word}
+.pick:hover{background:var(--surface)}
+.pick.on{background:var(--accent-bg);border-color:var(--accent-bd);color:var(--accent)}
+.mode-url .pick.on{background:var(--accent-url-bg);border-color:var(--accent-url-bd);color:var(--accent-url)}
+.pick input{accent-color:var(--accent);width:13px;height:13px;margin-top:1px;flex-shrink:0}
+.finder-grid{display:grid;grid-template-columns:minmax(200px,.7fr) minmax(260px,1.4fr) minmax(200px,.7fr);gap:12px;align-items:start;margin-bottom:12px}
+.trend-grid{display:grid;grid-template-columns:minmax(200px,.75fr) minmax(300px,1.25fr);gap:12px;align-items:start}
+.finder-block{min-width:0}
+.date-row{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.date-field{display:flex;flex-direction:column;gap:4px}
+.date-field label{font-size:10px;font-weight:600;text-transform:uppercase;letter-spacing:.06em;color:var(--muted)}
+.date-inp{height:30px;padding:0 9px;font-size:12px;font-family:var(--mono);border:1px solid var(--border2);border-radius:6px;background:var(--surface);color:var(--text);outline:none}
+.result-meta{font-size:12px;color:var(--muted);margin:4px 0 10px}
+.series-name{display:flex;flex-direction:column;gap:1px;min-width:0;flex:1}
+.series-sub{font-size:10px;color:var(--muted);font-family:var(--mono);word-break:break-all}
+.hit-stack{display:flex;flex-wrap:wrap;gap:4px;max-width:360px}
+.hit-chip{display:inline-flex;padding:2px 6px;border-radius:4px;border:1px solid var(--red-bd);background:var(--red-bg);color:var(--red);font-size:10px;font-family:var(--mono);max-width:170px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.flt-empty{grid-column:1/-1;color:var(--muted);font-size:12px;padding:10px}
+@media(max-width:960px){.finder-grid,.trend-grid{grid-template-columns:1fr}.filter-head{align-items:flex-start;flex-direction:column}.filter-search{width:100%}}
+
+/* ── Table ───────────────────────────────────────────────────────────────── */
+.tw{overflow-x:auto}
+table{width:100%;border-collapse:collapse;font-size:12px}
+thead th{padding:8px 12px;text-align:left;font-size:11px;font-weight:600;color:var(--muted);border-bottom:2px solid var(--border);white-space:nowrap;background:var(--surface2);text-transform:uppercase;letter-spacing:.04em}
+tbody td{padding:9px 12px;border-bottom:1px solid var(--border);vertical-align:middle}
+tbody tr{cursor:pointer;transition:background .1s}
+tbody tr:hover td{background:var(--surface2)}
+tbody tr:last-child td{border-bottom:none}
+.mono{font-family:var(--mono);color:var(--muted);font-size:11px}
+.url-cell{font-family:var(--mono);font-size:11px;color:var(--muted);max-width:240px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.dp{display:inline-block;padding:2px 7px;border-radius:4px;font-size:11px;font-weight:600;font-family:var(--mono);border:1px solid}
+.dp-r{background:var(--red-bg);color:var(--red);border-color:var(--red-bd)}
+.dp-a{background:var(--amber-bg);color:var(--amber);border-color:var(--amber-bd)}
+.dp-g{background:var(--green-bg);color:var(--green);border-color:var(--green-bd)}
+.dp-b{background:var(--blue-bg);color:var(--blue);border-color:var(--blue-bd)}
+.dp-x{background:var(--surface3);color:var(--faint);border-color:var(--border)}
+
+/* ── Detail panel ────────────────────────────────────────────────────────── */
+.overlay{position:fixed;inset:0;background:rgba(0,0,0,.2);z-index:300;display:none}
+.overlay.open{display:block}
+.panel{position:fixed;top:0;right:-460px;width:460px;height:100vh;background:var(--surface);border-left:1px solid var(--border);box-shadow:var(--shadow-md);z-index:400;display:flex;flex-direction:column;overflow:hidden;transition:right .25s cubic-bezier(.4,0,.2,1)}
+.panel.open{right:0}
+.ph{padding:16px 18px;border-bottom:1px solid var(--border);display:flex;align-items:flex-start;justify-content:space-between;gap:10px;flex-shrink:0}
+.pt{font-size:13px;font-weight:600;word-break:break-all;flex:1}
+.pt-sub{font-size:10px;font-family:var(--mono);color:var(--muted);word-break:break-all;margin-top:3px;line-height:1.5}
+.pc{background:none;border:none;color:var(--muted);cursor:pointer;font-size:16px;line-height:1;padding:2px;border-radius:4px;transition:all .1s}
+.pc:hover{background:var(--surface3);color:var(--text)}
+.ps{flex:1;overflow-y:auto;padding:16px 18px}
+.ps::-webkit-scrollbar{width:4px}
+.ps::-webkit-scrollbar-thumb{background:var(--border);border-radius:2px}
+.psl{font-size:10px;font-weight:600;text-transform:uppercase;letter-spacing:.08em;color:var(--muted);padding:10px 0 6px}
+.pr{display:flex;justify-content:space-between;align-items:flex-start;padding:7px 0;border-bottom:1px solid var(--border);gap:12px}
+.pr:last-child{border-bottom:none}
+.pre{font-size:11px;font-family:var(--mono);color:var(--muted);flex-shrink:0;width:130px}
+.prr{font-size:11px;text-align:right;word-break:break-all}
+.prr.hit{color:var(--red);font-weight:500}
+.prr.ok{color:var(--faint)}
+
+/* ── Spinner / Loading ───────────────────────────────────────────────────── */
+.spinner{width:18px;height:18px;border:2px solid var(--border);border-top-color:var(--accent);border-radius:50%;animation:spin .7s linear infinite;display:inline-block}
+@keyframes spin{to{transform:rotate(360deg)}}
+.load-screen{position:fixed;inset:0;background:rgba(244,245,247,.92);z-index:500;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:12px}
+.load-screen.hidden{display:none}
+.load-text{font-size:14px;color:var(--muted)}
+.jump{display:inline-flex;align-items:center;gap:3px;padding:2px 7px;border-radius:4px;font-size:11px;font-weight:600;font-family:var(--mono);border:1px solid}
+.jump-up{background:var(--red-bg);color:var(--red);border-color:var(--red-bd)}
+.jump-dn{background:var(--green-bg);color:var(--green);border-color:var(--green-bd)}
+</style>
+</head>
+<body>
+<div class="app" id="appRoot">
+
+<header>
+  <div class="brand">
+    <div class="brand-icon" id="brandIcon">FILE</div>
+    <div>
+      <div class="brand-name" id="brandName">VT File Scan Dashboard</div>
+      <div class="brand-sub" id="brandSub">VirusTotal · File Scan</div>
+    </div>
+  </div>
+
+  <!-- Mode switcher -->
+  <div class="mode-switch">
+    <button class="mode-btn active" id="modeFile" onclick="switchMode('file')">📄 File Scan</button>
+    <button class="mode-btn" id="modeUrl"  onclick="switchMode('url')">🔗 URL Scan</button>
+  </div>
+
+  <div class="hdr-right">
+    <span class="scan-badge" id="badge">Not loaded</span>
+    <input class="hdr-url" id="cfgUrl" placeholder="Apps Script Web App URL  (https://script.google.com/macros/s/…/exec)">
+    <button class="btn primary" onclick="loadData()">↺ Refresh</button>
+    <span class="err" id="err"></span>
+  </div>
+</header>
+
+<!-- ═══════════════════ FILE SCAN PANEL ═══════════════════ -->
+<div class="dash-panel active" id="panel-file">
+  <aside class="sidebar">
+    <div class="sb-top">
+      <div class="sb-lbl">Version</div>
+      <div class="ver-list" id="F_verList"><div style="font-size:12px;color:var(--faint);padding:2px">Load data to begin</div></div>
+    </div>
+    <div class="file-sect">
+      <div class="fl-lbl">Files</div>
+      <div id="F_fileList"><div style="font-size:12px;color:var(--faint)">Select a version</div></div>
+    </div>
+    <div class="qb">
+      <button class="btn" onclick="F_setAll(true)">All</button>
+      <button class="btn" onclick="F_setAll(false)">None</button>
+      <button class="btn" onclick="F_setFlagged()">Flagged</button>
+    </div>
+  </aside>
+  <div class="content">
+    <div class="metrics">
+      <div class="metric"><div class="ml">Files</div><div class="mv" id="F_mF">—</div><div class="ms" id="F_mFs"></div></div>
+      <div class="metric"><div class="ml">Peak detections</div><div class="mv r" id="F_mP">—</div><div class="ms" id="F_mPs"></div></div>
+      <div class="metric"><div class="ml">Avg detections</div><div class="mv a" id="F_mA">—</div><div class="ms">across scanned files</div></div>
+      <div class="metric"><div class="ml">Not found on VT</div><div class="mv b" id="F_mN">—</div><div class="ms" id="F_mNs"></div></div>
+    </div>
+    <div class="card">
+      <div class="ch">
+        <div><div class="ct" id="F_cardTitle">Select a version</div><div class="cs" id="F_cardSub"></div></div>
+        <div class="tabs">
+          <button class="tab active" onclick="F_switchTab('trend',this)">Trend</button>
+          <button class="tab" onclick="F_switchTab('engines',this)">Engines</button>
+          <button class="tab" onclick="F_switchTab('table',this)">Table</button>
+          <button class="tab" onclick="F_switchTab('finder',this)">Finder</button>
+          <button class="tab" onclick="F_switchTab('history',this)">History</button>
+        </div>
+      </div>
+      <div class="cb">
+        <div class="tp active" id="F_tp-trend">
+          <div class="filter-panel"><div class="trend-grid">
+            <div class="finder-block">
+              <div class="filter-head"><div><div class="filter-title">Versions</div><div class="filter-sub" id="F_trendVerSum">Select versions</div></div>
+                <div class="filter-actions"><button class="btn" onclick="F_setTrendVers('all')">All</button><button class="btn" onclick="F_setTrendVers('current')">Current</button><button class="btn" onclick="F_setTrendVers('none')">None</button></div></div>
+              <div class="picker" id="F_trendVers"></div>
+            </div>
+            <div class="finder-block">
+              <div class="filter-head"><div><div class="filter-title">Files</div><div class="filter-sub" id="F_trendFileSum">Select files</div></div>
+                <div class="filter-actions"><input class="filter-search" id="F_trendFileSearch" placeholder="Search files" oninput="F_renderTrendFilePicker(this.value)"><button class="btn" onclick="F_setTrendSeries('all')">All</button><button class="btn" onclick="F_setTrendSeries('flagged')">Flagged</button><button class="btn" onclick="F_setTrendSeries('none')">None</button></div></div>
+              <div class="picker" id="F_trendFiles"></div>
+            </div>
+          </div></div>
+          <div class="result-meta" id="F_trendSummary">Load data to chart trends</div>
+          <div class="cleg" id="F_cleg"></div>
+          <div class="cw" id="F_cw"><canvas id="F_tc"></canvas></div>
+          <div class="empty" id="F_ce" style="display:none"><span style="font-size:28px;opacity:.25">📈</span>Select file/version series to view detection trends</div>
+        </div>
+        <div class="tp" id="F_tp-engines">
+          <div class="eft" id="F_eft"></div><div class="edt" id="F_edt"></div>
+          <div class="hm" id="F_hm"><div class="empty">Select a version to view engine results</div></div>
+        </div>
+        <div class="tp" id="F_tp-table">
+          <div class="filter-panel"><div class="filter-head">
+            <div><div class="filter-title">Engine filter</div><div class="filter-sub" id="F_tableEngSum">No engine filter; showing all scan records</div></div>
+            <div class="filter-actions"><input class="filter-search" id="F_tableEngSearch" placeholder="Search engines" oninput="F_renderTableEngPicker(this.value)"><button class="btn" onclick="F_selectTableFlagging()">Flagging</button><button class="btn" onclick="F_clearTableEngs()">Clear</button></div>
+          </div><div class="picker" id="F_tableEngPicker"></div></div>
+          <div class="tw"><table>
+            <thead><tr><th>File name</th><th>Version</th><th>Date</th><th>Detections</th><th>SHA256</th><th>Flagging engines</th></tr></thead>
+            <tbody id="F_tb"><tr><td colspan="6" style="text-align:center;color:var(--muted);padding:32px">Load data to see results</td></tr></tbody>
+          </table></div>
+        </div>
+        <div class="tp" id="F_tp-finder">
+          <div class="finder-grid">
+            <div class="finder-block">
+              <div class="filter-head"><div><div class="filter-title">Versions</div><div class="filter-sub" id="F_findVerSum">Select versions</div></div>
+                <div class="filter-actions"><button class="btn" onclick="F_setFinderVers('all')">All</button><button class="btn" onclick="F_setFinderVers('current')">Current</button><button class="btn" onclick="F_setFinderVers('none')">None</button></div></div>
+              <div class="picker" id="F_findVers"></div>
+            </div>
+            <div class="finder-block">
+              <div class="filter-head"><div><div class="filter-title">Engines</div><div class="filter-sub" id="F_findEngSum">Select engines</div></div>
+                <div class="filter-actions"><input class="filter-search" id="F_findEngSearch" placeholder="Search engines" oninput="F_renderFinderEngPicker(this.value)"><button class="btn" onclick="F_setFinderEngs('all')">All</button><button class="btn" onclick="F_setFinderEngs('flagging')">Flagging</button><button class="btn" onclick="F_setFinderEngs('none')">None</button></div></div>
+              <div class="picker" id="F_findEngs"></div>
+            </div>
+            <div class="finder-block">
+              <div class="filter-head"><div><div class="filter-title">Date range</div><div class="filter-sub">Matched scan date</div></div></div>
+              <div class="date-row">
+                <div class="date-field"><label for="F_findFrom">From</label><input class="date-inp" type="date" id="F_findFrom" onchange="F_setFinderDate('from',this.value)"></div>
+                <div class="date-field"><label for="F_findTo">To</label><input class="date-inp" type="date" id="F_findTo" onchange="F_setFinderDate('to',this.value)"></div>
+              </div>
+            </div>
+          </div>
+          <div class="result-meta" id="F_findSummary">Load data to search across versions</div>
+          <div class="tw"><table>
+            <thead><tr><th>File name</th><th>Version</th><th>Date</th><th>Detections</th><th>Matching engines</th><th>SHA256</th></tr></thead>
+            <tbody id="F_findBody"><tr><td colspan="6" style="text-align:center;color:var(--muted);padding:32px">Load data to see matches</td></tr></tbody>
+          </table></div>
+        </div>
+        <div class="tp" id="F_tp-history">
+          <div class="result-meta" id="F_histSummary">Load data to see detection jumps</div>
+          <div class="tw"><table>
+            <thead><tr>
+              <th>File name</th><th>Version</th>
+              <th>From date</th><th>To date</th>
+              <th>Before</th><th>After</th><th>Jump</th>
+            </tr></thead>
+            <tbody id="F_histBody">
+              <tr><td colspan="7" style="text-align:center;color:var(--muted);padding:32px">Load data to see results</td></tr>
+            </tbody>
+          </table></div>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- ═══════════════════ URL SCAN PANEL ═══════════════════ -->
+<div class="dash-panel" id="panel-url">
+  <aside class="sidebar">
+    <div class="sb-top">
+      <div class="sb-lbl">Labels</div>
+      <div class="url-list" id="U_labelList"><div style="font-size:12px;color:var(--faint);padding:2px">Load data to begin</div></div>
+    </div>
+    <div class="file-sect">
+      <div class="fl-lbl">URLs</div>
+      <div id="U_urlList"><div style="font-size:12px;color:var(--faint)">Select a label</div></div>
+    </div>
+    <div class="qb">
+      <button class="btn" onclick="U_setAll(true)">All</button>
+      <button class="btn" onclick="U_setAll(false)">None</button>
+      <button class="btn" onclick="U_setFlagged()">Flagged</button>
+    </div>
+  </aside>
+  <div class="content">
+    <div class="metrics">
+      <div class="metric"><div class="ml">URLs</div><div class="mv" id="U_mF">—</div><div class="ms" id="U_mFs"></div></div>
+      <div class="metric"><div class="ml">Peak detections</div><div class="mv r" id="U_mP">—</div><div class="ms" id="U_mPs"></div></div>
+      <div class="metric"><div class="ml">Avg detections</div><div class="mv a" id="U_mA">—</div><div class="ms">across scanned URLs</div></div>
+      <div class="metric"><div class="ml">Not found on VT</div><div class="mv b" id="U_mN">—</div><div class="ms" id="U_mNs"></div></div>
+    </div>
+    <div class="card">
+      <div class="ch">
+        <div><div class="ct" id="U_cardTitle">Select a label</div><div class="cs" id="U_cardSub"></div></div>
+        <div class="tabs">
+          <button class="tab active" onclick="U_switchTab('trend',this)">Trend</button>
+          <button class="tab" onclick="U_switchTab('engines',this)">Engines</button>
+          <button class="tab" onclick="U_switchTab('table',this)">Table</button>
+          <button class="tab" onclick="U_switchTab('finder',this)">Finder</button>
+          <button class="tab" onclick="U_switchTab('history',this)">History</button>
+        </div>
+      </div>
+      <div class="cb">
+        <div class="tp active" id="U_tp-trend">
+          <div class="filter-panel"><div class="trend-grid">
+            <div class="finder-block">
+              <div class="filter-head"><div><div class="filter-title">Labels</div><div class="filter-sub" id="U_trendLblSum">Select labels</div></div>
+                <div class="filter-actions"><button class="btn" onclick="U_setTrendLabels('all')">All</button><button class="btn" onclick="U_setTrendLabels('current')">Current</button><button class="btn" onclick="U_setTrendLabels('none')">None</button></div></div>
+              <div class="picker" id="U_trendLabels"></div>
+            </div>
+            <div class="finder-block">
+              <div class="filter-head"><div><div class="filter-title">URLs</div><div class="filter-sub" id="U_trendUrlSum">Select URLs</div></div>
+                <div class="filter-actions"><input class="filter-search" id="U_trendUrlSearch" placeholder="Search URLs" oninput="U_renderTrendUrlPicker(this.value)"><button class="btn" onclick="U_setTrendSeries('all')">All</button><button class="btn" onclick="U_setTrendSeries('flagged')">Flagged</button><button class="btn" onclick="U_setTrendSeries('none')">None</button></div></div>
+              <div class="picker" id="U_trendUrls"></div>
+            </div>
+          </div></div>
+          <div class="result-meta" id="U_trendSummary">Load data to chart trends</div>
+          <div class="cleg" id="U_cleg"></div>
+          <div class="cw" id="U_cw"><canvas id="U_tc"></canvas></div>
+          <div class="empty" id="U_ce" style="display:none"><span style="font-size:28px;opacity:.25">📈</span>Select URL/label series to view detection trends</div>
+        </div>
+        <div class="tp" id="U_tp-engines">
+          <div class="eft" id="U_eft"></div><div class="edt" id="U_edt"></div>
+          <div class="hm" id="U_hm"><div class="empty">Select a label to view engine results</div></div>
+        </div>
+        <div class="tp" id="U_tp-table">
+          <div class="filter-panel"><div class="filter-head">
+            <div><div class="filter-title">Engine filter</div><div class="filter-sub" id="U_tableEngSum">No engine filter; showing all scan records</div></div>
+            <div class="filter-actions"><input class="filter-search" id="U_tableEngSearch" placeholder="Search engines" oninput="U_renderTableEngPicker(this.value)"><button class="btn" onclick="U_selectTableFlagging()">Flagging</button><button class="btn" onclick="U_clearTableEngs()">Clear</button></div>
+          </div><div class="picker" id="U_tableEngPicker"></div></div>
+          <div class="tw"><table>
+            <thead><tr><th>Label</th><th>URL</th><th>Date</th><th>Detections</th><th>Flagging engines</th></tr></thead>
+            <tbody id="U_tb"><tr><td colspan="5" style="text-align:center;color:var(--muted);padding:32px">Load data to see results</td></tr></tbody>
+          </table></div>
+        </div>
+        <div class="tp" id="U_tp-finder">
+          <div class="finder-grid">
+            <div class="finder-block">
+              <div class="filter-head"><div><div class="filter-title">Labels</div><div class="filter-sub" id="U_findLblSum">Select labels</div></div>
+                <div class="filter-actions"><button class="btn" onclick="U_setFinderLabels('all')">All</button><button class="btn" onclick="U_setFinderLabels('current')">Current</button><button class="btn" onclick="U_setFinderLabels('none')">None</button></div></div>
+              <div class="picker" id="U_findLabels"></div>
+            </div>
+            <div class="finder-block">
+              <div class="filter-head"><div><div class="filter-title">Engines</div><div class="filter-sub" id="U_findEngSum">Select engines</div></div>
+                <div class="filter-actions"><input class="filter-search" id="U_findEngSearch" placeholder="Search engines" oninput="U_renderFinderEngPicker(this.value)"><button class="btn" onclick="U_setFinderEngs('all')">All</button><button class="btn" onclick="U_setFinderEngs('flagging')">Flagging</button><button class="btn" onclick="U_setFinderEngs('none')">None</button></div></div>
+              <div class="picker" id="U_findEngs"></div>
+            </div>
+            <div class="finder-block">
+              <div class="filter-head"><div><div class="filter-title">Date range</div><div class="filter-sub">Matched scan date</div></div></div>
+              <div class="date-row">
+                <div class="date-field"><label for="U_findFrom">From</label><input class="date-inp" type="date" id="U_findFrom" onchange="U_setFinderDate('from',this.value)"></div>
+                <div class="date-field"><label for="U_findTo">To</label><input class="date-inp" type="date" id="U_findTo" onchange="U_setFinderDate('to',this.value)"></div>
+              </div>
+            </div>
+          </div>
+          <div class="result-meta" id="U_findSummary">Load data to search across labels</div>
+          <div class="tw"><table>
+            <thead><tr><th>Label</th><th>URL</th><th>Date</th><th>Detections</th><th>Matching engines</th></tr></thead>
+            <tbody id="U_findBody"><tr><td colspan="5" style="text-align:center;color:var(--muted);padding:32px">Load data to see matches</td></tr></tbody>
+          </table></div>
+        </div>
+        <div class="tp" id="U_tp-history">
+          <div class="result-meta" id="U_histSummary">Load data to see detection jumps</div>
+          <div class="tw"><table>
+            <thead><tr>
+              <th>Label</th><th>URL</th>
+              <th>From date</th><th>To date</th>
+              <th>Before</th><th>After</th><th>Jump</th>
+            </tr></thead>
+            <tbody id="U_histBody">
+              <tr><td colspan="7" style="text-align:center;color:var(--muted);padding:32px">Load data to see results</td></tr>
+            </tbody>
+          </table></div>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+
+</div><!-- /app -->
+
+<!-- Loading -->
+<div class="load-screen hidden" id="ls">
+  <div class="spinner" style="width:32px;height:32px;border-width:3px"></div>
+  <div class="load-text" id="lt">Loading…</div>
+</div>
+<!-- Detail panel (shared) -->
+<div class="overlay" id="ov" onclick="closePanel()"></div>
+<div class="panel" id="detailPanel">
+  <div class="ph">
+    <div style="min-width:0;flex:1"><div class="pt" id="ptitle">—</div><div class="pt-sub" id="psubtitle"></div></div>
+    <button class="pc" onclick="closePanel()">✕</button>
+  </div>
+  <div class="ps" id="pbody"></div>
+</div>
+
+<script>
+// ═══════════════════════════════════════════════════════════════════════════
+// CONFIG
+// ═══════════════════════════════════════════════════════════════════════════
+const APPS_SCRIPT_URL = 'https://script.google.com/macros/s/AKfycbw-QN6_UygJWDjLri5HaYOkqBPd3FARiN6iPrhh4CApBq5jb3CDa6DZpen2bjNGBkVOrw/exec';
+
+const COLORS = ['#1d4ed8','#059669','#dc2626','#d97706','#7c3aed','#0891b2','#db2777','#65a30d','#ea580c','#4f46e5'];
+const DASHES = [[],[5,3],[2,4],[8,3],[4,4]];
+
+let currentMode = 'file'; // 'file' | 'url'
+
+// ── Shared utils ─────────────────────────────────────────────────────────────
+function normDate(v){const raw=String(v||'').trim();if(!raw)return'';let m=raw.match(/^(\d{4})[-\/](\d{1,2})[-\/](\d{1,2})$/);if(m)return[m[1],p2(m[2]),p2(m[3])].join('-');m=raw.match(/^(\d{1,2})[\/-](\d{1,2})[\/-](\d{4})$/);if(m)return[m[3],p2(m[2]),p2(m[1])].join('-');const dt=new Date(raw);if(!isNaN(dt.getTime()))return[dt.getFullYear(),p2(dt.getMonth()+1),p2(dt.getDate())].join('-');return'';}
+function p2(v){return String(v).padStart(2,'0')}
+function shortDate(d){const m=String(d||'').match(/^(\d{4})-(\d{2})-(\d{2})$/);return m?`${parseInt(m[2])}/${parseInt(m[3])}`:String(d||'')}
+function isFlag(v){const s=String(v||'').trim();if(!s)return false;const u=s.toUpperCase();return u!=='OK'&&u!=='N/A'}
+function dCls(t){if(t==='NOT_FOUND'||t==='SKIPPED')return'b';if(typeof t!=='number')return'x';return t===0?'g':t<=5?'a':'r'}
+function dStr(t){if(t==='NOT_FOUND')return'NOT FOUND';if(t==='SKIPPED')return'SKIPPED';return String(t??'—')}
+function esc(s){return String(s||'').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;')}
+function ejs(s){return String(s||'').replace(/\\/g,'\\\\').replace(/'/g,"\\'")}
+function slug(s){return String(s||'').replace(/[^a-z0-9]/gi,'_')}
+function set(id,v){const el=document.getElementById(id);if(el)el.textContent=v}
+function showErr(m){const e=document.getElementById('err');e.textContent=m;e.style.display=m?'block':'none'}
+function setLoading(on,msg){document.getElementById('ls').classList.toggle('hidden',!on);if(msg)document.getElementById('lt').textContent=msg}
+function closePanel(){document.getElementById('detailPanel').classList.remove('open');document.getElementById('ov').classList.remove('open')}
+
+// ── Mode switch ───────────────────────────────────────────────────────────────
+function switchMode(mode) {
+  currentMode = mode;
+  document.getElementById('modeFile').classList.toggle('active', mode==='file');
+  document.getElementById('modeUrl').classList.toggle('active',  mode==='url');
+  document.getElementById('panel-file').classList.toggle('active', mode==='file');
+  document.getElementById('panel-url').classList.toggle('active',  mode==='url');
+  document.getElementById('appRoot').classList.toggle('mode-url', mode==='url');
+  if (mode==='file') {
+    document.getElementById('brandName').textContent = 'VT File Scan Dashboard';
+    document.getElementById('brandSub').textContent  = 'VirusTotal · File Scan';
+    document.getElementById('brandIcon').textContent = 'FILE';
+  } else {
+    document.getElementById('brandName').textContent = 'VT URL Scan Dashboard';
+    document.getElementById('brandSub').textContent  = 'VirusTotal · URL Scan';
+    document.getElementById('brandIcon').textContent = 'URL';
+  }
+}
+
+// ── Load data (serves correct sheet per mode) ─────────────────────────────────
+async function loadData() {
+  const url = (document.getElementById('cfgUrl').value.trim()) || APPS_SCRIPT_URL;
+  showErr('');
+  const suffix = currentMode === 'url' ? '?sheet=VT_URL_MasterTracking' : '';
+  setLoading(true, `Fetching ${currentMode === 'url' ? 'URL scan' : 'file scan'} data…`);
+  try {
+    const res  = await fetch(url + suffix, { redirect:'follow' });
+    if (!res.ok) throw new Error(`HTTP ${res.status}`);
+    const json = await res.json();
+    if (json.status !== 'ok') throw new Error(json.message || 'Apps Script returned error');
+    if (!json.values || json.values.length < 2) throw new Error('Sheet has no data rows');
+    if (currentMode === 'file') F_parseAndApply(json.values);
+    else                        U_parseAndApply(json.values);
+  } catch(e) {
+    showErr('Load failed: ' + e.message + (e.message.includes('Failed to fetch')?' — check URL and set access to Anyone':''));
+  } finally { setLoading(false); }
+}
+
+window.addEventListener('DOMContentLoaded', () => {
+  const saved = APPS_SCRIPT_URL;
+  if (saved && !saved.startsWith('REPLACE')) {
+    document.getElementById('cfgUrl').value = saved;
+    loadData();
+  }
+});
+
+// ═══════════════════════════════════════════════════════════════════════════
+// FILE SCAN  (F_ prefix)
+// ═══════════════════════════════════════════════════════════════════════════
+let FDB = { engines:[], rows:[] };
+let F_curVer=null, F_checked={}, F_chart=null, F_curEF=null, F_curEngDate=null;
+let F_tableEngFilter=new Set(), F_tableEngQ='';
+let F_finderVers=new Set(), F_finderEngs=new Set(), F_finderEngQ='', F_finderFrom='', F_finderTo='';
+let F_trendVers=new Set(), F_trendSeries=new Set(), F_trendFileQ='';
+
+function F_parseAndApply(vals) {
+  const hdrs=vals[0].map(h=>String(h));
+  const engines=hdrs.slice(6).filter(Boolean);
+  const rows=vals.slice(1).map(row=>{
+    const get=h=>{const i=hdrs.indexOf(h);return i>=0?String(row[i]||''):''};
+    const t=get('TotalDetections'),tn=parseInt(t);
+    const eng={};engines.forEach(e=>{const v=get(e);if(v)eng[e]=v});
+    const dk=normDate(get('Date'));
+    return{f:get('FileName'),v:get('Version'),h:get('SHA256'),d:dk||get('Date'),dk,t:isNaN(tn)?t:tn,e:eng};
+  }).filter(r=>r.f);
+  FDB={engines,rows};
+  F_tableEngFilter=new Set([...F_tableEngFilter].filter(e=>FDB.engines.includes(e)));
+  F_initFinderState();
+  const dates=[...new Set(rows.map(r=>r.dk||r.d).filter(Boolean))].sort();
+  const vers=[...new Set(rows.map(r=>r.v))];
+  set('badge',`${rows.length} rows · ${vers.length} ver${vers.length!==1?'s':''} · ${dates.length} day${dates.length!==1?'s':''} · last ${dates[dates.length-1]||'—'}`);
+  F_renderVerList();
+  if(vers.length)F_selectVer(vers[0]);
+  F_renderTableEngPicker();F_renderFinderControls();F_renderFinderResults();
+  F_lockSidebar();
+}
+function F_lockSidebar(){
+  const all=[...new Set(FDB.rows.map(r=>r.f))];
+  const p=document.createElement('span');p.style.cssText='position:absolute;visibility:hidden;white-space:nowrap;font-size:12px;font-family:"IBM Plex Mono",monospace;padding:6px 8px';
+  document.body.appendChild(p);let mx=0;all.forEach(f=>{p.textContent=f;if(p.offsetWidth>mx)mx=p.offsetWidth});document.body.removeChild(p);
+  document.getElementById('panel-file').style.gridTemplateColumns=Math.min(mx+130,340)+'px 1fr';
+}
+function F_verRows(){return FDB.rows.filter(r=>r.v===F_curVer)}
+function F_uniqueFiles(v){return[...new Set(FDB.rows.filter(r=>r.v===v).map(r=>r.f))].sort()}
+function F_uniqueVers(){return[...new Set(FDB.rows.map(r=>r.v))]}
+function F_allDateKeys(){return[...new Set(FDB.rows.map(r=>r.dk||r.d).filter(Boolean))].sort()}
+function F_latestDet(f){const h=FDB.rows.filter(r=>r.v===F_curVer&&r.f===f).sort((a,b)=>(b.dk||b.d).localeCompare(a.dk||a.d));return h.length?h[0].t:''}
+function F_latestDetFor(v,f){const h=FDB.rows.filter(r=>r.v===v&&r.f===f).sort((a,b)=>(b.dk||b.d).localeCompare(a.dk||a.d));return h.length?h[0].t:''}
+function F_skey(v,f){return`${encodeURIComponent(v)}|${encodeURIComponent(f)}`}
+function F_parseSkey(k){const p=String(k||'').split('|');if(p.length<2)return null;return{version:decodeURIComponent(p[0]),file:decodeURIComponent(p.slice(1).join('|'))}}
+function F_trendSeriesList(){return F_trendVers.size?FDB.rows.filter(r=>F_trendVers.has(r.v)).map(r=>({version:r.v,file:r.f,key:F_skey(r.v,r.f)})).filter((s,i,a)=>a.findIndex(x=>x.key===s.key)===i).sort((a,b)=>a.version.localeCompare(b.version,undefined,{numeric:true})||a.file.localeCompare(b.file)):[]}
+function F_hitEntries(row,engines){const n=engines||FDB.engines;return n.map(e=>[e,row.e[e]]).filter(([,v])=>isFlag(v))}
+function F_inFinderDateRange(r){const d=r.dk||normDate(r.d);if(!d)return false;if(F_finderFrom&&d<F_finderFrom)return false;if(F_finderTo&&d>F_finderTo)return false;return true}
+
+function F_buildVMap(){const m={};FDB.rows.forEach(r=>{if(!m[r.v])m[r.v]={total:0,dets:[],nf:0};m[r.v].total++;if(typeof r.t==='number')m[r.v].dets.push(r.t);else if(r.t==='NOT_FOUND')m[r.v].nf++;});return m}
+function F_renderVerList(){
+  const vm=F_buildVMap();const el=document.getElementById('F_verList');el.innerHTML='';
+  Object.entries(vm).forEach(([v,s])=>{
+    const peak=s.dets.length?Math.max(...s.dets):0;const avg=s.dets.length?(s.dets.reduce((a,b)=>a+b,0)/s.dets.length).toFixed(1):'—';
+    const bc=s.dets.length===0?'vb-x':peak>20?'vb-r':peak>5?'vb-a':'vb-g';const bl=s.nf===s.total?'NF':String(peak);
+    el.innerHTML+=`<button class="ver-btn" id="F_vb-${slug(v)}" onclick="F_selectVer('${ejs(v)}')"><div class="ver-left"><span class="ver-num">${esc(v)}</span><span class="ver-sub">${s.total} file${s.total!==1?'s':''} · ${s.dets.length?'avg '+avg:s.nf+' NF'}</span></div><span class="vbadge ${bc}">${bl}</span></button>`;
+  });
+}
+function F_selectVer(ver){
+  F_curVer=ver;F_checked={};
+  document.querySelectorAll('#panel-file .ver-btn').forEach(b=>b.classList.remove('active'));
+  const b=document.getElementById('F_vb-'+slug(ver));if(b)b.classList.add('active');
+  F_uniqueFiles(ver).forEach(f=>{F_checked[f]=true});
+  F_resetTrend(ver);F_renderFileList();F_updateMetrics();F_updateChart();
+  const files=F_uniqueFiles(ver);F_curEF=files[0]||null;F_curEngDate=null;
+  F_renderEFTabs();F_renderDateTabs();F_renderHeatmap(F_curEF);F_renderTable();F_renderTableEngPicker();
+  set('F_cardTitle',ver);
+  const s=F_buildVMap()[ver]||{};
+  set('F_cardSub',`${s.total||0} files · ${s.dets.length||0} scanned · ${s.nf||0} not found on VT`);
+}
+function F_renderFileList(){
+  const files=F_uniqueFiles(F_curVer);const el=document.getElementById('F_fileList');el.innerHTML='';
+  files.forEach((f,i)=>{
+    const det=F_latestDet(f);const col=COLORS[i%COLORS.length];const dsh=DASHES[i%DASHES.length];
+    const sw=dsh.length?`background:repeating-linear-gradient(90deg,${col} 0,${col} 5px,transparent 5px,transparent 8px)`:`background:${col}`;
+    const on=F_checked[f]!==false;const dc=dCls(det);const ds=dStr(det);
+    el.innerHTML+=`<label class="fi${on?' on':''}" id="F_fi-${slug(f)}" style="${on?'border-color:'+col+';':''}"><input type="checkbox" ${on?'checked':''} onchange="F_togFile('${ejs(f)}',this,${i})"><span class="sw" style="${sw}"></span><span class="fn" title="${esc(f)}">${esc(f)}</span><span class="fd fd-${dc}">${ds}</span></label>`;
+  });
+}
+function F_togFile(f,el,i){F_checked[f]=el.checked;const key=F_skey(F_curVer,f);if(el.checked){F_trendVers.add(F_curVer);F_trendSeries.add(key)}else F_trendSeries.delete(key);const col=COLORS[i%COLORS.length];const fi=document.getElementById('F_fi-'+slug(f));if(fi){fi.classList.toggle('on',el.checked);fi.style.borderColor=el.checked?col:''};F_renderTrendControls();F_updateChart()}
+function F_setAll(v){F_uniqueFiles(F_curVer).forEach(f=>{F_checked[f]=v;const key=F_skey(F_curVer,f);if(v){F_trendVers.add(F_curVer);F_trendSeries.add(key)}else F_trendSeries.delete(key)});F_renderFileList();F_renderTrendControls();F_updateChart()}
+function F_setFlagged(){F_uniqueFiles(F_curVer).forEach(f=>{const on=typeof F_latestDet(f)==='number'&&F_latestDet(f)>0;F_checked[f]=on;const key=F_skey(F_curVer,f);if(on){F_trendVers.add(F_curVer);F_trendSeries.add(key)}else F_trendSeries.delete(key)});F_renderFileList();F_renderTrendControls();F_updateChart()}
+function F_updateMetrics(){const rows=F_verRows();const uq=F_uniqueFiles(F_curVer);const dets=rows.filter(r=>typeof r.t==='number').map(r=>r.t);const nf=rows.filter(r=>r.t==='NOT_FOUND').length;const peak=dets.length?Math.max(...dets):0;const avg=dets.length?(dets.reduce((a,b)=>a+b,0)/dets.length).toFixed(1):'—';set('F_mF',uq.length);set('F_mFs',`${rows.length} total scan records`);set('F_mP',peak||'—');set('F_mPs',peak?'engines flagging':'');set('F_mA',avg);set('F_mN',nf||'0');set('F_mNs',nf?'not yet indexed on VT':'all found on VT')}
+function F_resetTrend(ver){F_trendVers=new Set(ver?[ver]:[]);F_trendSeries=new Set((ver?F_uniqueFiles(ver):[]).map(f=>F_skey(ver,f)));F_trendFileQ='';const s=document.getElementById('F_trendFileSearch');if(s)s.value='';F_renderTrendControls()}
+function F_renderTrendControls(){F_renderTrendVerPicker();F_renderTrendFilePicker(F_trendFileQ)}
+function F_renderTrendVerPicker(){const el=document.getElementById('F_trendVers');if(!el)return;const vers=F_uniqueVers();el.innerHTML=vers.length?vers.map(v=>{const on=F_trendVers.has(v);return`<label class="pick${on?' on':''}"><input type="checkbox" ${on?'checked':''} onchange="F_toggleTrendVer('${ejs(v)}',this.checked)"><span>${esc(v)}</span></label>`}).join(''):'<div class="flt-empty">No versions loaded</div>';set('F_trendVerSum',`${F_trendVers.size} of ${vers.length} version${vers.length!==1?'s':''} selected`)}
+function F_toggleTrendVer(ver,on){if(on){F_trendVers.add(ver);F_uniqueFiles(ver).forEach(f=>F_trendSeries.add(F_skey(ver,f)))}else{F_trendVers.delete(ver);F_uniqueFiles(ver).forEach(f=>F_trendSeries.delete(F_skey(ver,f)))};F_renderTrendControls();F_updateChart()}
+function F_setTrendVers(mode){const vers=F_uniqueVers();if(mode==='all'){F_trendVers=new Set(vers);F_trendSeries=new Set(F_trendSeriesList().map(s=>s.key))}else if(mode==='current'&&F_curVer){F_resetTrend(F_curVer);F_updateChart();return}else if(mode==='none'){F_trendVers.clear();F_trendSeries.clear()};F_renderTrendControls();F_updateChart()}
+function F_renderTrendFilePicker(q=F_trendFileQ){F_trendFileQ=q||'';const el=document.getElementById('F_trendFiles');if(!el)return;const s=document.getElementById('F_trendFileSearch');if(s&&s.value!==F_trendFileQ)s.value=F_trendFileQ;const needle=F_trendFileQ.trim().toLowerCase();const series=F_trendSeriesList().filter(s=>!needle||s.file.toLowerCase().includes(needle)||s.version.toLowerCase().includes(needle));el.innerHTML=series.length?series.map(s=>{const on=F_trendSeries.has(s.key);const det=F_latestDetFor(s.version,s.file);const dc=dCls(det);const ds=dStr(det);return`<label class="pick${on?' on':''}"><input type="checkbox" ${on?'checked':''} onchange="F_toggleTrendSeries('${ejs(s.key)}',this.checked)"><span class="series-name"><span>${esc(s.file)}</span><span class="series-sub">${esc(s.version)}</span></span><span class="fd fd-${dc}">${ds}</span></label>`}).join(''):'<div class="flt-empty">No file/version series for the selected versions</div>';const total=F_trendSeriesList().length;set('F_trendFileSum',`${F_trendSeries.size} of ${total} file/version series selected`)}
+function F_toggleTrendSeries(key,on){const item=F_parseSkey(key);if(on){F_trendSeries.add(key);if(item)F_trendVers.add(item.version)}else F_trendSeries.delete(key);F_renderTrendControls();F_updateChart()}
+function F_setTrendSeries(mode){const series=F_trendSeriesList();if(mode==='all')F_trendSeries=new Set(series.map(s=>s.key));else if(mode==='flagged')F_trendSeries=new Set(series.filter(s=>FDB.rows.some(r=>r.v===s.version&&r.f===s.file&&typeof r.t==='number'&&r.t>0)).map(s=>s.key));else if(mode==='none')F_trendSeries.clear();F_renderTrendControls();F_updateChart()}
+function F_updateChart(){if(!F_curVer)return;const active=F_trendSeriesList().filter(s=>F_trendSeries.has(s.key));const dates=[...new Set(active.flatMap(s=>FDB.rows.filter(r=>r.v===s.version&&r.f===s.file).map(r=>r.dk||r.d)))].filter(Boolean).sort();const cw=document.getElementById('F_cw');const ce=document.getElementById('F_ce');const cl=document.getElementById('F_cleg');set('F_trendSummary',active.length?`${active.length} file/version series across ${F_trendVers.size} version${F_trendVers.size!==1?'s':''}`:' Select at least one file/version series to chart trends');if(!active.length){cw.style.display='none';ce.style.display='flex';if(F_chart){F_chart.destroy();F_chart=null};cl.innerHTML='';return};cw.style.display='block';ce.style.display='none';const datasets=active.map((s,idx)=>{const col=COLORS[idx%COLORS.length];const dsh=DASHES[idx%DASHES.length];return{label:`${s.file} - ${s.version}`,data:dates.map(d=>{const r=FDB.rows.find(x=>x.v===s.version&&x.f===s.file&&(x.dk||x.d)===d);return r&&typeof r.t==='number'?r.t:null}),borderColor:col,backgroundColor:col+'18',pointBackgroundColor:col,borderWidth:2,pointRadius:4,pointHoverRadius:6,tension:.3,fill:false,borderDash:dsh,spanGaps:true}});cl.innerHTML=active.map((s,idx)=>{const col=COLORS[idx%COLORS.length];const dsh=DASHES[idx%DASHES.length];const sw=dsh.length?`background:repeating-linear-gradient(90deg,${col} 0,${col} 5px,transparent 5px,transparent 8px)`:`background:${col}`;return`<span class="li"><span class="lsw" style="${sw}"></span>${esc(s.file)} <span class="series-sub">${esc(s.version)}</span></span>`}).join('');if(F_chart)F_chart.destroy();F_chart=new Chart(document.getElementById('F_tc'),{type:'line',data:{labels:dates.map(shortDate),datasets},options:{responsive:true,maintainAspectRatio:false,plugins:{legend:{display:false},tooltip:{backgroundColor:'#fff',borderColor:'#e3e6ed',borderWidth:1,titleColor:'#0f1623',bodyColor:'#64748b',callbacks:{label:c=>`  ${c.dataset.label}: ${c.parsed.y??'no data'} detections`}}},scales:{x:{grid:{color:'#eef0f4'},ticks:{color:'#94a3b8',font:{size:11,family:'IBM Plex Mono'}}},y:{min:0,grid:{color:'#eef0f4'},ticks:{color:'#94a3b8',font:{size:11,family:'IBM Plex Mono'},stepSize:5},title:{display:true,text:'Detections',color:'#94a3b8',font:{size:11}}}}}})}
+function F_renderEFTabs(){const files=F_uniqueFiles(F_curVer);document.getElementById('F_eft').innerHTML=files.map(f=>`<button class="eftb${f===F_curEF?' active':''}" id="F_eft-${slug(f)}" onclick="F_selEF('${ejs(f)}')">${esc(f)}</button>`).join('')}
+function F_selEF(f){F_curEF=f;F_curEngDate=null;document.querySelectorAll('#panel-file .eftb').forEach(b=>b.classList.remove('active'));const el=document.getElementById('F_eft-'+slug(f));if(el)el.classList.add('active');F_renderDateTabs();F_renderHeatmap(F_curEF)}
+function F_renderDateTabs(){const edt=document.getElementById('F_edt');if(!F_curEF||!F_curVer){edt.innerHTML='';return};const dates=[...new Set(FDB.rows.filter(r=>r.v===F_curVer&&r.f===F_curEF).map(r=>r.d))].sort();if(!dates.length){edt.innerHTML='';return};if(!F_curEngDate||!dates.includes(F_curEngDate))F_curEngDate=dates[dates.length-1];edt.innerHTML='<span class="edt-lbl">Date</span><select class="edt-sel" onchange="F_selEngDate(this.value)">'+dates.slice().reverse().map(d=>`<option value="${esc(d)}"${d===F_curEngDate?' selected':''}>${esc(d)}</option>`).join('')+'</select>'}
+function F_selEngDate(d){F_curEngDate=d;F_renderHeatmap(F_curEF)}
+function F_renderHeatmap(fname){const hm=document.getElementById('F_hm');if(!fname||!F_curVer){hm.innerHTML='';return};const avail=[...new Set(FDB.rows.filter(r=>r.v===F_curVer&&r.f===fname).map(r=>r.d))].sort();const tgt=(F_curEngDate&&avail.includes(F_curEngDate))?F_curEngDate:avail[avail.length-1];const row=FDB.rows.find(r=>r.v===F_curVer&&r.f===fname&&r.d===tgt);if(!row){hm.innerHTML='';return};hm.innerHTML=FDB.engines.map(eng=>{const val=row.e[eng]||'';const hit=isFlag(val);const cls=hit?'hit':val==='N/A'?'na':'';return`<div class="hc ${cls}" title="${esc(eng)}: ${esc(val||'—')}"><div class="he">${esc(eng)}</div><div class="hr">${esc(val||'—')}</div></div>`}).join('')}
+function F_renderTableEngPicker(q=F_tableEngQ){F_tableEngQ=q||'';const el=document.getElementById('F_tableEngPicker');if(!el)return;const s=document.getElementById('F_tableEngSearch');if(s&&s.value!==F_tableEngQ)s.value=F_tableEngQ;const needle=F_tableEngQ.trim().toLowerCase();const engines=FDB.engines.filter(e=>!needle||e.toLowerCase().includes(needle));el.innerHTML=engines.length?engines.map(e=>{const on=F_tableEngFilter.has(e);return`<label class="pick${on?' on':''}"><input type="checkbox" ${on?'checked':''} onchange="F_toggleTableEng('${ejs(e)}',this.checked)"><span>${esc(e)}</span></label>`}).join(''):'<div class="flt-empty">No matching engines</div>';const sel=F_tableEngFilter.size;set('F_tableEngSum',sel?`${sel} engine${sel!==1?'s':''} selected; showing rows flagged by any selected engine`:'No engine filter; showing all scan records')}
+function F_toggleTableEng(e,on){if(on)F_tableEngFilter.add(e);else F_tableEngFilter.delete(e);F_renderTableEngPicker();F_renderTable()}
+function F_clearTableEngs(){F_tableEngFilter.clear();F_renderTableEngPicker();F_renderTable()}
+function F_selectTableFlagging(){F_tableEngFilter=new Set(FDB.engines.filter(e=>F_verRows().some(r=>isFlag(r.e[e]))));F_renderTableEngPicker();F_renderTable()}
+function F_renderTable(){if(!F_curVer)return;const sel=[...F_tableEngFilter];const rows=F_verRows().map(r=>({r,hits:sel.length?F_hitEntries(r,sel):F_hitEntries(r)})).filter(x=>!sel.length||x.hits.length).sort((a,b)=>a.r.f.localeCompare(b.r.f)||(a.r.dk||a.r.d).localeCompare(b.r.dk||b.r.d));const tb=document.getElementById('F_tb');tb.innerHTML=rows.length?rows.map(({r,hits})=>{const dc=dCls(r.t);const ds=dStr(r.t);const flags=hits.map(([k])=>k).join(', ');return`<tr onclick="F_openPanel('${ejs(r.f)}','${ejs(r.v)}','${ejs(r.d)}')"><td style="font-weight:500;max-width:200px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis" title="${esc(r.f)}">${esc(r.f)}</td><td class="mono">${esc(r.v)}</td><td class="mono">${esc(r.d)}</td><td><span class="dp dp-${dc}">${ds}</span></td><td class="mono" style="max-width:120px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${r.h.slice(0,14)}…</td><td style="font-size:11px;color:var(--muted);max-width:220px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis" title="${esc(flags)}">${esc(flags)||'—'}</td></tr>`}).join(''):'<tr><td colspan="6" style="text-align:center;color:var(--muted);padding:32px">No data matches the selected engine filter</td></tr>'}
+function F_initFinderState(){F_finderVers=new Set(F_uniqueVers());F_finderEngs=new Set(FDB.engines.filter(e=>FDB.rows.some(r=>isFlag(r.e[e]))));const dates=F_allDateKeys();F_finderFrom=dates[0]||'';F_finderTo=dates[dates.length-1]||'';F_finderEngQ=''}
+function F_renderFinderControls(){F_renderFinderVerPicker();F_renderFinderEngPicker(F_finderEngQ);F_renderFinderDateInputs()}
+function F_renderFinderVerPicker(){const el=document.getElementById('F_findVers');if(!el)return;const vers=F_uniqueVers();el.innerHTML=vers.length?vers.map(v=>{const on=F_finderVers.has(v);return`<label class="pick${on?' on':''}"><input type="checkbox" ${on?'checked':''} onchange="F_toggleFinderVer('${ejs(v)}',this.checked)"><span>${esc(v)}</span></label>`}).join(''):'<div class="flt-empty">No versions loaded</div>';set('F_findVerSum',`${F_finderVers.size} of ${vers.length} version${vers.length!==1?'s':''} selected`)}
+function F_toggleFinderVer(v,on){if(on)F_finderVers.add(v);else F_finderVers.delete(v);F_renderFinderVerPicker();F_renderFinderResults()}
+function F_setFinderVers(mode){const vers=F_uniqueVers();if(mode==='all')F_finderVers=new Set(vers);else if(mode==='current'&&F_curVer)F_finderVers=new Set([F_curVer]);else if(mode==='none')F_finderVers.clear();F_renderFinderVerPicker();F_renderFinderResults()}
+function F_renderFinderEngPicker(q=F_finderEngQ){F_finderEngQ=q||'';const el=document.getElementById('F_findEngs');if(!el)return;const s=document.getElementById('F_findEngSearch');if(s&&s.value!==F_finderEngQ)s.value=F_finderEngQ;const needle=F_finderEngQ.trim().toLowerCase();const engines=FDB.engines.filter(e=>!needle||e.toLowerCase().includes(needle));el.innerHTML=engines.length?engines.map(e=>{const on=F_finderEngs.has(e);return`<label class="pick${on?' on':''}"><input type="checkbox" ${on?'checked':''} onchange="F_toggleFinderEng('${ejs(e)}',this.checked)"><span>${esc(e)}</span></label>`}).join(''):'<div class="flt-empty">No matching engines</div>';set('F_findEngSum',`${F_finderEngs.size} of ${FDB.engines.length} engine${FDB.engines.length!==1?'s':''} selected`)}
+function F_toggleFinderEng(e,on){if(on)F_finderEngs.add(e);else F_finderEngs.delete(e);F_renderFinderEngPicker();F_renderFinderResults()}
+function F_setFinderEngs(mode){if(mode==='all')F_finderEngs=new Set(FDB.engines);else if(mode==='flagging')F_finderEngs=new Set(FDB.engines.filter(e=>FDB.rows.some(r=>isFlag(r.e[e]))));else if(mode==='none')F_finderEngs.clear();F_renderFinderEngPicker();F_renderFinderResults()}
+function F_renderFinderDateInputs(){const dates=F_allDateKeys();const min=dates[0]||'';const max=dates[dates.length-1]||'';const from=document.getElementById('F_findFrom');const to=document.getElementById('F_findTo');if(from){from.min=min;from.max=max;from.value=F_finderFrom};if(to){to.min=min;to.max=max;to.value=F_finderTo}}
+function F_setFinderDate(w,v){if(w==='from')F_finderFrom=v;else F_finderTo=v;F_renderFinderResults()}
+function F_renderFinderResults(){const tb=document.getElementById('F_findBody');const summary=document.getElementById('F_findSummary');if(!tb||!summary)return;const sel=[...F_finderEngs];if(!F_finderVers.size){summary.textContent='Select at least one version.';tb.innerHTML='<tr><td colspan="6" style="text-align:center;color:var(--muted);padding:32px">No versions selected</td></tr>';return};if(!sel.length){summary.textContent='Select at least one engine.';tb.innerHTML='<tr><td colspan="6" style="text-align:center;color:var(--muted);padding:32px">No engines selected</td></tr>';return};const matches=FDB.rows.filter(r=>F_finderVers.has(r.v)&&F_inFinderDateRange(r)).map(r=>({r,hits:F_hitEntries(r,sel)})).filter(x=>x.hits.length).sort((a,b)=>(b.r.dk||b.r.d).localeCompare(a.r.dk||a.r.d)||a.r.v.localeCompare(b.r.v,undefined,{numeric:true})||a.r.f.localeCompare(b.r.f));summary.textContent=`${matches.length} matching scan record${matches.length!==1?'s':''} across ${F_finderVers.size} version${F_finderVers.size!==1?'s':''}, ${sel.length} engine${sel.length!==1?'s':''}, ${F_finderFrom||'start'} to ${F_finderTo||'end'}.`;tb.innerHTML=matches.length?matches.map(({r,hits})=>{const dc=dCls(r.t);const ds=dStr(r.t);const hitHtml=hits.map(([e,v])=>`<span class="hit-chip" title="${esc(e)}: ${esc(v)}">${esc(e)}: ${esc(v)}</span>`).join('');return`<tr onclick="F_openPanel('${ejs(r.f)}','${ejs(r.v)}','${ejs(r.d)}')"><td style="font-weight:500;max-width:220px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis" title="${esc(r.f)}">${esc(r.f)}</td><td class="mono">${esc(r.v)}</td><td class="mono">${esc(r.d)}</td><td><span class="dp dp-${dc}">${ds}</span></td><td><div class="hit-stack">${hitHtml}</div></td><td class="mono" style="max-width:120px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${esc(r.h.slice(0,14))}...</td></tr>`}).join(''):'<tr><td colspan="6" style="text-align:center;color:var(--muted);padding:32px">No files matched the selected engines and date range</td></tr>'}
+function F_openPanel(f,v,d){const row=FDB.rows.find(r=>r.f===f&&r.v===v&&r.d===d)||FDB.rows.find(r=>r.f===f&&r.v===v);if(!row)return;document.getElementById('ptitle').textContent=f;document.getElementById('psubtitle').textContent='SHA256: '+row.h;const flagged=F_hitEntries(row);const clean=Object.entries(row.e).filter(([,v])=>String(v||'').trim().toUpperCase()==='OK');let html=`<div style="display:flex;align-items:center;gap:10px;margin-bottom:14px"><span class="dp dp-${dCls(row.t)}">${dStr(row.t)}</span><span style="font-size:12px;color:var(--muted)">${flagged.length} engine${flagged.length!==1?'s':''} flagged · ${row.d}</span></div>`;if(flagged.length){html+=`<div class="psl" style="color:var(--red)">Detections (${flagged.length})</div>`;html+=flagged.map(([e,v])=>`<div class="pr"><span class="pre">${esc(e)}</span><span class="prr hit">${esc(v)}</span></div>`).join('')};if(clean.length){html+=`<div class="psl">Clean (${clean.length})</div>`;html+=clean.map(([e])=>`<div class="pr"><span class="pre">${esc(e)}</span><span class="prr ok">OK</span></div>`).join('')};document.getElementById('pbody').innerHTML=html;document.getElementById('detailPanel').classList.add('open');document.getElementById('ov').classList.add('open')}
+function F_renderHistory(){
+  const tb=document.getElementById('F_histBody');
+  const summary=document.getElementById('F_histSummary');
+  if(!tb||!summary)return;
+  // Build per file+version timeline, sorted by date
+  const keys=[...new Set(FDB.rows.map(r=>r.f+'|||'+r.v))];
+  const jumps=[];
+  keys.forEach(k=>{
+    const [f,v]=k.split('|||');
+    const timeline=FDB.rows
+      .filter(r=>r.f===f&&r.v===v&&typeof r.t==='number')
+      .sort((a,b)=>(a.dk||a.d).localeCompare(b.dk||b.d));
+    for(let i=1;i<timeline.length;i++){
+      const prev=timeline[i-1],cur=timeline[i];
+      const delta=cur.t-prev.t;
+      if(Math.abs(delta)>=5) jumps.push({f,v,fromD:prev.dk||prev.d,toD:cur.dk||cur.d,before:prev.t,after:cur.t,delta});
+    }
+  });
+  jumps.sort((a,b)=>b.toD.localeCompare(a.toD)||Math.abs(b.delta)-Math.abs(a.delta));
+  summary.textContent=jumps.length
+    ?`${jumps.length} detection jump${jumps.length!==1?'s':''} of ±5 or more across all versions`
+    :'No jumps of ±5 or more found — detections are stable across all scan dates';
+  tb.innerHTML=jumps.length?jumps.map(j=>{
+    const cls=j.delta>0?'jump-up':'jump-dn';
+    const arrow=j.delta>0?'▲':'▼';
+    const sign=j.delta>0?'+':'';
+    return`<tr onclick="F_openPanel('${ejs(j.f)}','${ejs(j.v)}','${ejs(j.toD)}')">
+      <td style="font-weight:500;max-width:200px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis" title="${esc(j.f)}">${esc(j.f)}</td>
+      <td class="mono">${esc(j.v)}</td>
+      <td class="mono">${esc(j.fromD)}</td>
+      <td class="mono">${esc(j.toD)}</td>
+      <td class="mono">${j.before}</td>
+      <td class="mono">${j.after}</td>
+      <td><span class="jump ${cls}">${arrow} ${sign}${j.delta}</span></td>
+    </tr>`;
+  }).join(''):'<tr><td colspan="7" style="text-align:center;color:var(--muted);padding:32px">No significant jumps found</td></tr>';
+}
+function F_switchTab(id,el){document.querySelectorAll('#panel-file .tab').forEach(t=>t.classList.remove('active'));document.querySelectorAll('#panel-file .tp').forEach(p=>p.classList.remove('active'));el.classList.add('active');document.getElementById('F_tp-'+id).classList.add('active');if(id==='trend'){F_renderTrendControls();F_updateChart()};if(id==='engines'){F_renderEFTabs();F_renderDateTabs();F_renderHeatmap(F_curEF)};if(id==='table'){F_renderTableEngPicker();F_renderTable()};if(id==='finder'){F_renderFinderControls();F_renderFinderResults()};if(id==='history'){F_renderHistory()}}
+
+// ═══════════════════════════════════════════════════════════════════════════
+// URL SCAN  (U_ prefix)
+// ═══════════════════════════════════════════════════════════════════════════
+let UDB={engines:[],rows:[]};
+let U_curLabel=null,U_checked={},U_chart=null,U_curEF=null,U_curEngDate=null;
+let U_tableEngFilter=new Set(),U_tableEngQ='';
+let U_finderLabels=new Set(),U_finderEngs=new Set(),U_finderEngQ='',U_finderFrom='',U_finderTo='';
+let U_trendLabels=new Set(),U_trendSeries=new Set(),U_trendUrlQ='';
+
+function U_parseAndApply(vals){const hdrs=vals[0].map(h=>String(h));const engines=hdrs.slice(5).filter(Boolean);const rows=vals.slice(1).map(row=>{const get=h=>{const i=hdrs.indexOf(h);return i>=0?String(row[i]||''):''};const t=get('TotalDetections'),tn=parseInt(t);const eng={};engines.forEach(e=>{const v=get(e);if(v)eng[e]=v});const dk=normDate(get('Date'));return{lbl:get('Label'),url:get('URL'),d:dk||get('Date'),dk,t:isNaN(tn)?t:tn,e:eng}}).filter(r=>r.lbl||r.url);UDB={engines,rows};U_tableEngFilter=new Set([...U_tableEngFilter].filter(e=>UDB.engines.includes(e)));U_initFinderState();const dates=[...new Set(rows.map(r=>r.dk||r.d).filter(Boolean))].sort();const labels=U_uniqueLabels();set('badge',`${rows.length} rows · ${labels.length} label${labels.length!==1?'s':''} · ${dates.length} day${dates.length!==1?'s':''} · last ${dates[dates.length-1]||'—'}`);U_renderLabelList();if(labels.length)U_selectLabel(labels[0]);U_renderTableEngPicker();U_renderFinderControls();U_renderFinderResults()}
+function U_uniqueLabels(){return[...new Set(UDB.rows.map(r=>r.lbl))].sort()}
+function U_uniqueUrlsForLabel(lbl){return[...new Set(UDB.rows.filter(r=>r.lbl===lbl).map(r=>r.url))].sort()}
+function U_allDateKeys(){return[...new Set(UDB.rows.map(r=>r.dk||r.d).filter(Boolean))].sort()}
+function U_labelRows(){return UDB.rows.filter(r=>r.lbl===U_curLabel)}
+function U_latestDetForUrl(url){const h=UDB.rows.filter(r=>r.lbl===U_curLabel&&r.url===url).sort((a,b)=>(b.dk||b.d).localeCompare(a.dk||a.d));return h.length?h[0].t:''}
+function U_latestDetForUrlInLabel(lbl,url){const h=UDB.rows.filter(r=>r.lbl===lbl&&r.url===url).sort((a,b)=>(b.dk||b.d).localeCompare(a.dk||a.d));return h.length?h[0].t:''}
+function U_skey(lbl,url){return`${encodeURIComponent(lbl)}|${encodeURIComponent(url)}`}
+function U_parseSkey(k){const p=String(k||'').split('|');if(p.length<2)return null;return{label:decodeURIComponent(p[0]),url:decodeURIComponent(p.slice(1).join('|'))}}
+function U_trendSeriesList(){return U_trendLabels.size?UDB.rows.filter(r=>U_trendLabels.has(r.lbl)).map(r=>({label:r.lbl,url:r.url,key:U_skey(r.lbl,r.url)})).filter((s,i,a)=>a.findIndex(x=>x.key===s.key)===i).sort((a,b)=>a.label.localeCompare(b.label)||a.url.localeCompare(b.url)):[]}
+function U_hitEntries(row,engines){const n=engines||UDB.engines;return n.map(e=>[e,row.e[e]]).filter(([,v])=>isFlag(v))}
+function U_inFinderDateRange(r){const d=r.dk||normDate(r.d);if(!d)return false;if(U_finderFrom&&d<U_finderFrom)return false;if(U_finderTo&&d>U_finderTo)return false;return true}
+function U_buildLMap(){const m={};UDB.rows.forEach(r=>{if(!m[r.lbl])m[r.lbl]={total:0,dets:[],nf:0};m[r.lbl].total++;if(typeof r.t==='number')m[r.lbl].dets.push(r.t);else if(r.t==='NOT_FOUND')m[r.lbl].nf++;});return m}
+function U_hasTLD(lbl){return /\.(com|net|org|io|gov|edu|co|uk|au|sg|de|fr|jp|cn|ru|br|in|me|app|dev|ai|tv|info|biz|cc|xyz|online|site|web|tech|store|shop)(\.[a-z]{2})?$/i.test(lbl)}
+function U_renderLabelList(){
+  const lm=U_buildLMap();const el=document.getElementById('U_labelList');el.innerHTML='';
+  const mkBtn=(lbl,s)=>{const peak=s.dets.length?Math.max(...s.dets):0;const avg=s.dets.length?(s.dets.reduce((a,b)=>a+b,0)/s.dets.length).toFixed(1):'—';const bc=s.dets.length===0?'ub-x':peak>20?'ub-r':peak>5?'ub-a':'ub-g';const bl=s.nf===s.total?'NF':String(peak);return`<button class="url-btn" id="U_lb-${slug(lbl)}" onclick="U_selectLabel('${ejs(lbl)}')"><div class="url-left"><span class="url-label">${esc(lbl)}</span><span class="url-sub">${s.total} URL${s.total!==1?'s':''} · ${s.dets.length?'avg '+avg:s.nf+' NF'}</span></div><span class="ubadge ${bc}">${bl}</span></button>`};
+  const domains=Object.entries(lm).filter(([l])=>U_hasTLD(l)).sort((a,b)=>a[0].localeCompare(b[0]));
+  const subs=Object.entries(lm).filter(([l])=>!U_hasTLD(l)).sort((a,b)=>a[0].localeCompare(b[0]));
+  if(domains.length){el.innerHTML+=`<div class="sb-group-lbl">Domains</div>`;domains.forEach(([lbl,s])=>{el.innerHTML+=mkBtn(lbl,s)})}
+  if(subs.length){el.innerHTML+=`<div class="sb-group-lbl">Subdomains</div>`;subs.forEach(([lbl,s])=>{el.innerHTML+=mkBtn(lbl,s)})}
+}
+function U_selectLabel(lbl){U_curLabel=lbl;U_checked={};document.querySelectorAll('#panel-url .url-btn').forEach(b=>b.classList.remove('active'));const b=document.getElementById('U_lb-'+slug(lbl));if(b)b.classList.add('active');U_uniqueUrlsForLabel(lbl).forEach(u=>{U_checked[u]=true});U_resetTrend(lbl);U_renderUrlList();U_updateMetrics();U_updateChart();const urls=U_uniqueUrlsForLabel(lbl);U_curEF=urls[0]||null;U_curEngDate=null;U_renderEFTabs();U_renderDateTabs();U_renderHeatmap(U_curEF);U_renderTable();U_renderTableEngPicker();set('U_cardTitle',lbl);const s=U_buildLMap()[lbl]||{};set('U_cardSub',`${s.total||0} URL${s.total!==1?'s':''} · ${s.dets.length||0} scanned · ${s.nf||0} not found on VT`)}
+function U_renderUrlList(){const urls=U_uniqueUrlsForLabel(U_curLabel);const el=document.getElementById('U_urlList');el.innerHTML='';urls.forEach((u,i)=>{const det=U_latestDetForUrl(u);const col=COLORS[i%COLORS.length];const dsh=DASHES[i%DASHES.length];const sw=dsh.length?`background:repeating-linear-gradient(90deg,${col} 0,${col} 5px,transparent 5px,transparent 8px)`:`background:${col}`;const on=U_checked[u]!==false;const dc=dCls(det);const ds=dStr(det);const disp=u.replace(/^https?:\/\//,'');el.innerHTML+=`<label class="fi${on?' on':''}" id="U_fi-${slug(u)}" style="${on?'border-color:'+col+';':''}"><input type="checkbox" ${on?'checked':''} onchange="U_togUrl('${ejs(u)}',this,${i})"><span class="sw" style="${sw}"></span><span class="fn" title="${esc(u)}">${esc(disp)}</span><span class="fd fd-${dc}">${ds}</span></label>`})}
+function U_togUrl(u,el,i){U_checked[u]=el.checked;const key=U_skey(U_curLabel,u);if(el.checked){U_trendLabels.add(U_curLabel);U_trendSeries.add(key)}else U_trendSeries.delete(key);const col=COLORS[i%COLORS.length];const fi=document.getElementById('U_fi-'+slug(u));if(fi){fi.classList.toggle('on',el.checked);fi.style.borderColor=el.checked?col:''};U_renderTrendControls();U_updateChart()}
+function U_setAll(v){U_uniqueUrlsForLabel(U_curLabel).forEach(u=>{U_checked[u]=v;const key=U_skey(U_curLabel,u);if(v){U_trendLabels.add(U_curLabel);U_trendSeries.add(key)}else U_trendSeries.delete(key)});U_renderUrlList();U_renderTrendControls();U_updateChart()}
+function U_setFlagged(){U_uniqueUrlsForLabel(U_curLabel).forEach(u=>{const on=typeof U_latestDetForUrl(u)==='number'&&U_latestDetForUrl(u)>0;U_checked[u]=on;const key=U_skey(U_curLabel,u);if(on){U_trendLabels.add(U_curLabel);U_trendSeries.add(key)}else U_trendSeries.delete(key)});U_renderUrlList();U_renderTrendControls();U_updateChart()}
+function U_updateMetrics(){const rows=U_labelRows();const uq=U_uniqueUrlsForLabel(U_curLabel);const dets=rows.filter(r=>typeof r.t==='number').map(r=>r.t);const nf=rows.filter(r=>r.t==='NOT_FOUND').length;const peak=dets.length?Math.max(...dets):0;const avg=dets.length?(dets.reduce((a,b)=>a+b,0)/dets.length).toFixed(1):'—';set('U_mF',uq.length);set('U_mFs',`${rows.length} total scan records`);set('U_mP',peak||'—');set('U_mPs',peak?'engines flagging':'');set('U_mA',avg);set('U_mN',nf||'0');set('U_mNs',nf?'not yet indexed on VT':'all found on VT')}
+function U_resetTrend(lbl){U_trendLabels=new Set(lbl?[lbl]:[]);U_trendSeries=new Set((lbl?U_uniqueUrlsForLabel(lbl):[]).map(u=>U_skey(lbl,u)));U_trendUrlQ='';const s=document.getElementById('U_trendUrlSearch');if(s)s.value='';U_renderTrendControls()}
+function U_renderTrendControls(){U_renderTrendLabelPicker();U_renderTrendUrlPicker(U_trendUrlQ)}
+function U_renderTrendLabelPicker(){const el=document.getElementById('U_trendLabels');if(!el)return;const lbls=U_uniqueLabels();el.innerHTML=lbls.length?lbls.map(l=>{const on=U_trendLabels.has(l);return`<label class="pick${on?' on':''}"><input type="checkbox" ${on?'checked':''} onchange="U_toggleTrendLabel('${ejs(l)}',this.checked)"><span>${esc(l)}</span></label>`}).join(''):'<div class="flt-empty">No labels loaded</div>';set('U_trendLblSum',`${U_trendLabels.size} of ${lbls.length} label${lbls.length!==1?'s':''} selected`)}
+function U_toggleTrendLabel(lbl,on){if(on){U_trendLabels.add(lbl);U_uniqueUrlsForLabel(lbl).forEach(u=>U_trendSeries.add(U_skey(lbl,u)))}else{U_trendLabels.delete(lbl);U_uniqueUrlsForLabel(lbl).forEach(u=>U_trendSeries.delete(U_skey(lbl,u)))};U_renderTrendControls();U_updateChart()}
+function U_setTrendLabels(mode){const lbls=U_uniqueLabels();if(mode==='all'){U_trendLabels=new Set(lbls);U_trendSeries=new Set(U_trendSeriesList().map(s=>s.key))}else if(mode==='current'&&U_curLabel){U_resetTrend(U_curLabel);U_updateChart();return}else if(mode==='none'){U_trendLabels.clear();U_trendSeries.clear()};U_renderTrendControls();U_updateChart()}
+function U_renderTrendUrlPicker(q=U_trendUrlQ){U_trendUrlQ=q||'';const el=document.getElementById('U_trendUrls');if(!el)return;const s=document.getElementById('U_trendUrlSearch');if(s&&s.value!==U_trendUrlQ)s.value=U_trendUrlQ;const needle=U_trendUrlQ.trim().toLowerCase();const series=U_trendSeriesList().filter(s=>!needle||s.url.toLowerCase().includes(needle)||s.label.toLowerCase().includes(needle));el.innerHTML=series.length?series.map(s=>{const on=U_trendSeries.has(s.key);const det=U_latestDetForUrlInLabel(s.label,s.url);const dc=dCls(det);const ds=dStr(det);const disp=s.url.replace(/^https?:\/\//,'');return`<label class="pick${on?' on':''}"><input type="checkbox" ${on?'checked':''} onchange="U_toggleTrendSeries('${ejs(s.key)}',this.checked)"><span class="series-name"><span style="word-break:break-all">${esc(disp)}</span><span class="series-sub">${esc(s.label)}</span></span><span class="fd fd-${dc}">${ds}</span></label>`}).join(''):'<div class="flt-empty">No URL/label series for the selected labels</div>';const total=U_trendSeriesList().length;set('U_trendUrlSum',`${U_trendSeries.size} of ${total} URL/label series selected`)}
+function U_toggleTrendSeries(key,on){const item=U_parseSkey(key);if(on){U_trendSeries.add(key);if(item)U_trendLabels.add(item.label)}else U_trendSeries.delete(key);U_renderTrendControls();U_updateChart()}
+function U_setTrendSeries(mode){const series=U_trendSeriesList();if(mode==='all')U_trendSeries=new Set(series.map(s=>s.key));else if(mode==='flagged')U_trendSeries=new Set(series.filter(s=>UDB.rows.some(r=>r.lbl===s.label&&r.url===s.url&&typeof r.t==='number'&&r.t>0)).map(s=>s.key));else if(mode==='none')U_trendSeries.clear();U_renderTrendControls();U_updateChart()}
+function U_updateChart(){if(!U_curLabel)return;const active=U_trendSeriesList().filter(s=>U_trendSeries.has(s.key));const dates=[...new Set(active.flatMap(s=>UDB.rows.filter(r=>r.lbl===s.label&&r.url===s.url).map(r=>r.dk||r.d)))].filter(Boolean).sort();const cw=document.getElementById('U_cw');const ce=document.getElementById('U_ce');const cl=document.getElementById('U_cleg');set('U_trendSummary',active.length?`${active.length} URL/label series across ${U_trendLabels.size} label${U_trendLabels.size!==1?'s':''}`:' Select at least one URL/label series to chart trends');if(!active.length){cw.style.display='none';ce.style.display='flex';if(U_chart){U_chart.destroy();U_chart=null};cl.innerHTML='';return};cw.style.display='block';ce.style.display='none';const datasets=active.map((s,idx)=>{const col=COLORS[idx%COLORS.length];const dsh=DASHES[idx%DASHES.length];return{label:`${s.url.replace(/^https?:\/\//,'')} [${s.label}]`,data:dates.map(d=>{const r=UDB.rows.find(x=>x.lbl===s.label&&x.url===s.url&&(x.dk||x.d)===d);return r&&typeof r.t==='number'?r.t:null}),borderColor:col,backgroundColor:col+'18',pointBackgroundColor:col,borderWidth:2,pointRadius:4,pointHoverRadius:6,tension:.3,fill:false,borderDash:dsh,spanGaps:true}});cl.innerHTML=active.map((s,idx)=>{const col=COLORS[idx%COLORS.length];const dsh=DASHES[idx%DASHES.length];const sw=dsh.length?`background:repeating-linear-gradient(90deg,${col} 0,${col} 5px,transparent 5px,transparent 8px)`:`background:${col}`;return`<span class="li"><span class="lsw" style="${sw}"></span>${esc(s.url.replace(/^https?:\/\//,''))} <span class="series-sub">${esc(s.label)}</span></span>`}).join('');if(U_chart)U_chart.destroy();U_chart=new Chart(document.getElementById('U_tc'),{type:'line',data:{labels:dates.map(shortDate),datasets},options:{responsive:true,maintainAspectRatio:false,plugins:{legend:{display:false},tooltip:{backgroundColor:'#fff',borderColor:'#e3e6ed',borderWidth:1,titleColor:'#0f1623',bodyColor:'#64748b',callbacks:{label:c=>`  ${c.dataset.label}: ${c.parsed.y??'no data'} detections`}}},scales:{x:{grid:{color:'#eef0f4'},ticks:{color:'#94a3b8',font:{size:11,family:'IBM Plex Mono'}}},y:{min:0,grid:{color:'#eef0f4'},ticks:{color:'#94a3b8',font:{size:11,family:'IBM Plex Mono'},stepSize:5},title:{display:true,text:'Detections',color:'#94a3b8',font:{size:11}}}}}})}
+function U_renderEFTabs(){const urls=U_uniqueUrlsForLabel(U_curLabel);document.getElementById('U_eft').innerHTML=urls.map(u=>{const disp=u.replace(/^https?:\/\//,'');return`<button class="eftb${u===U_curEF?' active':''}" id="U_eft-${slug(u)}" onclick="U_selEF('${ejs(u)}')" title="${esc(u)}">${esc(disp)}</button>`}).join('')}
+function U_selEF(u){U_curEF=u;U_curEngDate=null;document.querySelectorAll('#panel-url .eftb').forEach(b=>b.classList.remove('active'));const el=document.getElementById('U_eft-'+slug(u));if(el)el.classList.add('active');U_renderDateTabs();U_renderHeatmap(U_curEF)}
+function U_renderDateTabs(){const edt=document.getElementById('U_edt');if(!U_curEF||!U_curLabel){edt.innerHTML='';return};const dates=[...new Set(UDB.rows.filter(r=>r.lbl===U_curLabel&&r.url===U_curEF).map(r=>r.d))].sort();if(!dates.length){edt.innerHTML='';return};if(!U_curEngDate||!dates.includes(U_curEngDate))U_curEngDate=dates[dates.length-1];edt.innerHTML='<span class="edt-lbl">Date</span><select class="edt-sel" onchange="U_selEngDate(this.value)">'+dates.slice().reverse().map(d=>`<option value="${esc(d)}"${d===U_curEngDate?' selected':''}>${esc(d)}</option>`).join('')+'</select>'}
+function U_selEngDate(d){U_curEngDate=d;U_renderHeatmap(U_curEF)}
+function U_renderHeatmap(url){const hm=document.getElementById('U_hm');if(!url||!U_curLabel){hm.innerHTML='';return};const avail=[...new Set(UDB.rows.filter(r=>r.lbl===U_curLabel&&r.url===url).map(r=>r.d))].sort();const tgt=(U_curEngDate&&avail.includes(U_curEngDate))?U_curEngDate:avail[avail.length-1];const row=UDB.rows.find(r=>r.lbl===U_curLabel&&r.url===url&&r.d===tgt);if(!row){hm.innerHTML='';return};hm.innerHTML=UDB.engines.map(eng=>{const val=row.e[eng]||'';const hit=isFlag(val);const cls=hit?'hit':val==='N/A'?'na':'';return`<div class="hc ${cls}" title="${esc(eng)}: ${esc(val||'—')}"><div class="he">${esc(eng)}</div><div class="hr">${esc(val||'—')}</div></div>`}).join('')}
+function U_renderTableEngPicker(q=U_tableEngQ){U_tableEngQ=q||'';const el=document.getElementById('U_tableEngPicker');if(!el)return;const s=document.getElementById('U_tableEngSearch');if(s&&s.value!==U_tableEngQ)s.value=U_tableEngQ;const needle=U_tableEngQ.trim().toLowerCase();const engines=UDB.engines.filter(e=>!needle||e.toLowerCase().includes(needle));el.innerHTML=engines.length?engines.map(e=>{const on=U_tableEngFilter.has(e);return`<label class="pick${on?' on':''}"><input type="checkbox" ${on?'checked':''} onchange="U_toggleTableEng('${ejs(e)}',this.checked)"><span>${esc(e)}</span></label>`}).join(''):'<div class="flt-empty">No matching engines</div>';const sel=U_tableEngFilter.size;set('U_tableEngSum',sel?`${sel} engine${sel!==1?'s':''} selected; showing rows flagged by any selected engine`:'No engine filter; showing all scan records')}
+function U_toggleTableEng(e,on){if(on)U_tableEngFilter.add(e);else U_tableEngFilter.delete(e);U_renderTableEngPicker();U_renderTable()}
+function U_clearTableEngs(){U_tableEngFilter.clear();U_renderTableEngPicker();U_renderTable()}
+function U_selectTableFlagging(){U_tableEngFilter=new Set(UDB.engines.filter(e=>U_labelRows().some(r=>isFlag(r.e[e]))));U_renderTableEngPicker();U_renderTable()}
+function U_renderTable(){if(!U_curLabel)return;const sel=[...U_tableEngFilter];const rows=U_labelRows().map(r=>({r,hits:sel.length?U_hitEntries(r,sel):U_hitEntries(r)})).filter(x=>!sel.length||x.hits.length).sort((a,b)=>a.r.url.localeCompare(b.r.url)||(a.r.dk||a.r.d).localeCompare(b.r.dk||b.r.d));const tb=document.getElementById('U_tb');tb.innerHTML=rows.length?rows.map(({r,hits})=>{const dc=dCls(r.t);const ds=dStr(r.t);const flags=hits.map(([k])=>k).join(', ');const disp=r.url.replace(/^https?:\/\//,'');return`<tr onclick="U_openPanel('${ejs(r.lbl)}','${ejs(r.url)}','${ejs(r.d)}')"><td style="font-weight:500;white-space:nowrap">${esc(r.lbl)}</td><td class="url-cell" title="${esc(r.url)}">${esc(disp)}</td><td class="mono">${esc(r.d)}</td><td><span class="dp dp-${dc}">${ds}</span></td><td style="font-size:11px;color:var(--muted);max-width:240px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis" title="${esc(flags)}">${esc(flags)||'—'}</td></tr>`}).join(''):'<tr><td colspan="5" style="text-align:center;color:var(--muted);padding:32px">No data matches the selected engine filter</td></tr>'}
+function U_initFinderState(){U_finderLabels=new Set(U_uniqueLabels());U_finderEngs=new Set(UDB.engines.filter(e=>UDB.rows.some(r=>isFlag(r.e[e]))));const dates=U_allDateKeys();U_finderFrom=dates[0]||'';U_finderTo=dates[dates.length-1]||'';U_finderEngQ=''}
+function U_renderFinderControls(){U_renderFinderLabelPicker();U_renderFinderEngPicker(U_finderEngQ);U_renderFinderDateInputs()}
+function U_renderFinderLabelPicker(){const el=document.getElementById('U_findLabels');if(!el)return;const lbls=U_uniqueLabels();el.innerHTML=lbls.length?lbls.map(l=>{const on=U_finderLabels.has(l);return`<label class="pick${on?' on':''}"><input type="checkbox" ${on?'checked':''} onchange="U_toggleFinderLabel('${ejs(l)}',this.checked)"><span>${esc(l)}</span></label>`}).join(''):'<div class="flt-empty">No labels loaded</div>';set('U_findLblSum',`${U_finderLabels.size} of ${lbls.length} label${lbls.length!==1?'s':''} selected`)}
+function U_toggleFinderLabel(l,on){if(on)U_finderLabels.add(l);else U_finderLabels.delete(l);U_renderFinderLabelPicker();U_renderFinderResults()}
+function U_setFinderLabels(mode){const lbls=U_uniqueLabels();if(mode==='all')U_finderLabels=new Set(lbls);else if(mode==='current'&&U_curLabel)U_finderLabels=new Set([U_curLabel]);else if(mode==='none')U_finderLabels.clear();U_renderFinderLabelPicker();U_renderFinderResults()}
+function U_renderFinderEngPicker(q=U_finderEngQ){U_finderEngQ=q||'';const el=document.getElementById('U_findEngs');if(!el)return;const s=document.getElementById('U_findEngSearch');if(s&&s.value!==U_finderEngQ)s.value=U_finderEngQ;const needle=U_finderEngQ.trim().toLowerCase();const engines=UDB.engines.filter(e=>!needle||e.toLowerCase().includes(needle));el.innerHTML=engines.length?engines.map(e=>{const on=U_finderEngs.has(e);return`<label class="pick${on?' on':''}"><input type="checkbox" ${on?'checked':''} onchange="U_toggleFinderEng('${ejs(e)}',this.checked)"><span>${esc(e)}</span></label>`}).join(''):'<div class="flt-empty">No matching engines</div>';set('U_findEngSum',`${U_finderEngs.size} of ${UDB.engines.length} engine${UDB.engines.length!==1?'s':''} selected`)}
+function U_toggleFinderEng(e,on){if(on)U_finderEngs.add(e);else U_finderEngs.delete(e);U_renderFinderEngPicker();U_renderFinderResults()}
+function U_setFinderEngs(mode){if(mode==='all')U_finderEngs=new Set(UDB.engines);else if(mode==='flagging')U_finderEngs=new Set(UDB.engines.filter(e=>UDB.rows.some(r=>isFlag(r.e[e]))));else if(mode==='none')U_finderEngs.clear();U_renderFinderEngPicker();U_renderFinderResults()}
+function U_renderFinderDateInputs(){const dates=U_allDateKeys();const min=dates[0]||'';const max=dates[dates.length-1]||'';const from=document.getElementById('U_findFrom');const to=document.getElementById('U_findTo');if(from){from.min=min;from.max=max;from.value=U_finderFrom};if(to){to.min=min;to.max=max;to.value=U_finderTo}}
+function U_setFinderDate(w,v){if(w==='from')U_finderFrom=v;else U_finderTo=v;U_renderFinderResults()}
+function U_renderFinderResults(){const tb=document.getElementById('U_findBody');const summary=document.getElementById('U_findSummary');if(!tb||!summary)return;const sel=[...U_finderEngs];if(!U_finderLabels.size){summary.textContent='Select at least one label.';tb.innerHTML='<tr><td colspan="5" style="text-align:center;color:var(--muted);padding:32px">No labels selected</td></tr>';return};if(!sel.length){summary.textContent='Select at least one engine.';tb.innerHTML='<tr><td colspan="5" style="text-align:center;color:var(--muted);padding:32px">No engines selected</td></tr>';return};const matches=UDB.rows.filter(r=>U_finderLabels.has(r.lbl)&&U_inFinderDateRange(r)).map(r=>({r,hits:U_hitEntries(r,sel)})).filter(x=>x.hits.length).sort((a,b)=>(b.r.dk||b.r.d).localeCompare(a.r.dk||a.r.d)||a.r.lbl.localeCompare(b.r.lbl)||a.r.url.localeCompare(b.r.url));summary.textContent=`${matches.length} matching scan record${matches.length!==1?'s':''} across ${U_finderLabels.size} label${U_finderLabels.size!==1?'s':''}, ${sel.length} engine${sel.length!==1?'s':''}, ${U_finderFrom||'start'} to ${U_finderTo||'end'}.`;tb.innerHTML=matches.length?matches.map(({r,hits})=>{const dc=dCls(r.t);const ds=dStr(r.t);const hitHtml=hits.map(([e,v])=>`<span class="hit-chip" title="${esc(e)}: ${esc(v)}">${esc(e)}: ${esc(v)}</span>`).join('');const disp=r.url.replace(/^https?:\/\//,'');return`<tr onclick="U_openPanel('${ejs(r.lbl)}','${ejs(r.url)}','${ejs(r.d)}')"><td style="font-weight:500;white-space:nowrap">${esc(r.lbl)}</td><td class="url-cell" title="${esc(r.url)}">${esc(disp)}</td><td class="mono">${esc(r.d)}</td><td><span class="dp dp-${dc}">${ds}</span></td><td><div class="hit-stack">${hitHtml}</div></td></tr>`}).join(''):'<tr><td colspan="5" style="text-align:center;color:var(--muted);padding:32px">No URLs matched the selected engines and date range</td></tr>'}
+function U_openPanel(lbl,url,d){const row=UDB.rows.find(r=>r.lbl===lbl&&r.url===url&&r.d===d)||UDB.rows.find(r=>r.lbl===lbl&&r.url===url);if(!row)return;document.getElementById('ptitle').textContent=lbl;document.getElementById('psubtitle').textContent=url;const flagged=U_hitEntries(row);const clean=Object.entries(row.e).filter(([,v])=>String(v||'').trim().toUpperCase()==='OK');let html=`<div style="display:flex;align-items:center;gap:10px;margin-bottom:14px"><span class="dp dp-${dCls(row.t)}">${dStr(row.t)}</span><span style="font-size:12px;color:var(--muted)">${flagged.length} engine${flagged.length!==1?'s':''} flagged · ${row.d}</span></div>`;if(flagged.length){html+=`<div class="psl" style="color:var(--red)">Detections (${flagged.length})</div>`;html+=flagged.map(([e,v])=>`<div class="pr"><span class="pre">${esc(e)}</span><span class="prr hit">${esc(v)}</span></div>`).join('')};if(clean.length){html+=`<div class="psl">Clean (${clean.length})</div>`;html+=clean.map(([e])=>`<div class="pr"><span class="pre">${esc(e)}</span><span class="prr ok">OK</span></div>`).join('')};document.getElementById('pbody').innerHTML=html;document.getElementById('detailPanel').classList.add('open');document.getElementById('ov').classList.add('open')}
+function U_renderHistory(){
+  const tb=document.getElementById('U_histBody');
+  const summary=document.getElementById('U_histSummary');
+  if(!tb||!summary)return;
+  const keys=[...new Set(UDB.rows.map(r=>r.lbl+'|||'+r.url))];
+  const jumps=[];
+  keys.forEach(k=>{
+    const sep=k.indexOf('|||');
+    const lbl=k.slice(0,sep),url=k.slice(sep+3);
+    const timeline=UDB.rows
+      .filter(r=>r.lbl===lbl&&r.url===url&&typeof r.t==='number')
+      .sort((a,b)=>(a.dk||a.d).localeCompare(b.dk||b.d));
+    for(let i=1;i<timeline.length;i++){
+      const prev=timeline[i-1],cur=timeline[i];
+      const delta=cur.t-prev.t;
+      if(Math.abs(delta)>=5) jumps.push({lbl,url,fromD:prev.dk||prev.d,toD:cur.dk||cur.d,before:prev.t,after:cur.t,delta});
+    }
+  });
+  jumps.sort((a,b)=>b.toD.localeCompare(a.toD)||Math.abs(b.delta)-Math.abs(a.delta));
+  summary.textContent=jumps.length
+    ?`${jumps.length} detection jump${jumps.length!==1?'s':''} of ±5 or more across all labels`
+    :'No jumps of ±5 or more found — detections are stable across all scan dates';
+  tb.innerHTML=jumps.length?jumps.map(j=>{
+    const cls=j.delta>0?'jump-up':'jump-dn';
+    const arrow=j.delta>0?'▲':'▼';
+    const sign=j.delta>0?'+':'';
+    const disp=j.url.replace(/^https?:\/\//,'');
+    return`<tr onclick="U_openPanel('${ejs(j.lbl)}','${ejs(j.url)}','${ejs(j.toD)}')">
+      <td style="font-weight:500;white-space:nowrap">${esc(j.lbl)}</td>
+      <td class="url-cell" title="${esc(j.url)}">${esc(disp)}</td>
+      <td class="mono">${esc(j.fromD)}</td>
+      <td class="mono">${esc(j.toD)}</td>
+      <td class="mono">${j.before}</td>
+      <td class="mono">${j.after}</td>
+      <td><span class="jump ${cls}">${arrow} ${sign}${j.delta}</span></td>
+    </tr>`;
+  }).join(''):'<tr><td colspan="7" style="text-align:center;color:var(--muted);padding:32px">No significant jumps found</td></tr>';
+}
+function U_switchTab(id,el){document.querySelectorAll('#panel-url .tab').forEach(t=>t.classList.remove('active'));document.querySelectorAll('#panel-url .tp').forEach(p=>p.classList.remove('active'));el.classList.add('active');document.getElementById('U_tp-'+id).classList.add('active');if(id==='trend'){U_renderTrendControls();U_updateChart()};if(id==='engines'){U_renderEFTabs();U_renderDateTabs();U_renderHeatmap(U_curEF)};if(id==='table'){U_renderTableEngPicker();U_renderTable()};if(id==='finder'){U_renderFinderControls();U_renderFinderResults()};if(id==='history'){U_renderHistory()}}
+</script>
+</body>
+</html>
